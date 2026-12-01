@@ -67,11 +67,8 @@
           const cycleStr = `${new Date(item.cycleStart).toLocaleDateString()} - ${new Date(item.cycleEnd).toLocaleDateString()}`;
           const subjectLabel = item.subjectName ? escapeHtml(item.subjectName) : '<span style="color:var(--muted)">Not set yet (enter in Generate Invoice or Edit)</span>';
           const feeLabel = item.fee ? `${escapeHtml(item.fee)} Rs` : 'Enter fee when generating';
-          const statusBadge = item.isOngoingCycle
-            ? '<span style="display:inline-block; margin-left:6px; padding:2px 6px; border-radius:999px; font-size:0.7rem; font-weight:600; background:rgba(245,158,11,0.2); color:#d97706;">Cycle Reached (Ongoing)</span>'
-            : '<span style="display:inline-block; margin-left:6px; padding:2px 6px; border-radius:999px; font-size:0.7rem; font-weight:600; background:rgba(239,68,68,0.16); color:var(--danger);">Cycle Completed</span>';
           ugiList.innerHTML += `<div style="padding:8px; border-bottom:1px solid var(--border); font-size:0.85rem;">
-            <strong>${escapeHtml(item.studentName)}</strong>${statusBadge}<br>
+            <strong>${escapeHtml(item.studentName)}</strong><br>
             Class: ${subjectLabel}<br>
             Cycle Start: ${escapeHtml(dateStr)}<br>
             Advance Cycle: ${escapeHtml(cycleStr)}<br>
