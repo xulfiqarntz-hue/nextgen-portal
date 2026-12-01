@@ -180,10 +180,7 @@
           });
         }
         ugiList.innerHTML = '';
-        const completedUngenerated = (data.ungeneratedInvoices || []).filter(function (item) {
-          return !item.isOngoingCycle;
-        });
-        completedUngenerated.forEach(function (item) {
+        (data.ungeneratedInvoices || []).forEach(function (item) {
           const cycleStartIso = new Date(item.cycleStart).toISOString().slice(0, 10);
           ugiList.innerHTML += `<div style="padding:8px; border-bottom:1px solid var(--border); font-size:0.85rem; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
             <strong>${escapeHtml(item.studentName)}</strong>
@@ -193,7 +190,7 @@
             </div>
           </div>`;
         });
-        if (!completedUngenerated.length) {
+        if (!data.ungeneratedInvoices?.length) {
           ugiList.innerHTML = '<div style="color:var(--muted)">All up to date</div>';
         }
       }
