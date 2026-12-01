@@ -61,7 +61,10 @@
       const ugiList = document.getElementById('ungeneratedInvoicesList');
       if (ugiList) {
         ugiList.innerHTML = '';
-        (data.ungeneratedInvoices || []).forEach(function (item) {
+        const completedUngenerated = (data.ungeneratedInvoices || []).filter(function (item) {
+          return !item.isOngoingCycle;
+        });
+        completedUngenerated.forEach(function (item) {
           const dateStr = new Date(item.startingDate).toLocaleDateString();
           const cycleStartIso = new Date(item.cycleStart).toISOString().slice(0, 10);
           const cycleStr = `${new Date(item.cycleStart).toLocaleDateString()} - ${new Date(item.cycleEnd).toLocaleDateString()}`;
@@ -71,12 +74,12 @@
             <strong>${escapeHtml(item.studentName)}</strong><br>
             Class: ${subjectLabel}<br>
             Cycle Start: ${escapeHtml(dateStr)}<br>
-            Advance Cycle: ${escapeHtml(cycleStr)}<br>
+            Completed Cycle: ${escapeHtml(cycleStr)}<br>
             Fee: ${feeLabel}<br>
             <button type="button" class="button-primary" style="margin-top:6px; padding:5px 10px; font-size:0.78rem;" onclick="openAdvanceInvoiceForm('${escapeHtml(item.studentId)}', '${escapeHtml(cycleStartIso)}')">Generate Invoice</button>
           </div>`;
         });
-        if (!data.ungeneratedInvoices?.length) {
+        if (!completedUngenerated.length) {
           ugiList.innerHTML = '<div style="color:var(--muted)">All up to date</div>';
         }
       }
