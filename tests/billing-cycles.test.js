@@ -48,6 +48,7 @@ test('newly added student without studentDetails immediately gets an ungenerated
 
   assert.equal(items.length, 1);
   assert.equal(items[0].studentName, 'Aelia Zehra');
+  assert.equal(items[0].isOngoingCycle, true);
   assert.equal(new Date(items[0].cycleStart).toISOString().slice(0, 10), '2026-12-01');
   assert.equal(new Date(items[0].cycleEnd).toISOString().slice(0, 10), '2027-01-01');
 });
@@ -96,5 +97,25 @@ test('generating invoice for the advance cycle clears it from ungeneratedInvoice
   // Next cycle becomes due on Jan 1
   const janItems = getStudentUngeneratedInvoices(student, invoices, new Date('2027-01-01T10:00:00.000Z'));
   assert.equal(janItems.length, 1);
+  assert.equal(janItems[0].isOngoingCycle, true);
   assert.equal(new Date(janItems[0].cycleStart).toISOString().slice(0, 10), '2027-01-01');
+});
+
+test('past ungenerated cycle has isOngoingCycle=false while active ongoing cycle has isOngoingCycle=true', () => {
+  const student = {
+    _id: 'stu4',
+    name: 'Test Student',
+    timezone: 'Asia/Karachi',
+    studentDetails: [{
+      subjectName: 'Physics',
+      joiningDate: new Date('2026-10-15T00:00:00.000Z'),
+      packageFee: 4000
+    }]
+  };
+  const items = getStudentUngeneratedInvoices(student, [], new Date('2026-12-01T10:00:00.000Z'));
+  assert.equal(items.length, 2);
+  assert.equal(items[0].isOngoingCycle, false);
+  assert.equal(new Date(items[0].cycleStart).toISOString().slice(0, 10), '2026-10-15');
+  assert.equal(items[1].isOngoingCycle, true);
+  assert.equal(new Date(items[1].cycleStart).toISOString().slice(0, 10), '2026-11-15');
 });

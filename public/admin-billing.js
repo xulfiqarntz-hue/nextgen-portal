@@ -20,13 +20,111 @@
     return dt.toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
   }
 
+  function renderOngoingInvoiceNotification(items) {
+    const badge = document.getElementById('invoicePendingBadge');
+    if (badge) {
+      if (items.length > 0) {
+        badge.textContent = String(items.length);
+        badge.style.display = 'inline-block';
+      } else {
+        badge.textContent = '0';
+        badge.style.display = 'none';
+      }
+    }
+
+    const bar = document.getElementById('ongoingInvoiceNotificationBar');
+    if (!bar) return;
+    if (!items.length) {
+      bar.style.display = 'none';
+      bar.innerHTML = '';
+      return;
+    }
+
+    const ongoingItems = items.filter(function (item) { return item.isOngoingCycle !== false; });
+    const displayItems = ongoingItems.length ? ongoingItems : items;
+    const headingText = ongoingItems.length
+      ? `${ongoingItems.length} Ongoing Cycle Invoice${ongoingItems.length > 1 ? 's' : ''} Not Generated`
+      : `${items.length} Pending Invoice${items.length > 1 ? 's' : ''} Not Generated`;
+
+    const chipsHtml = displayItems.map(function (item) {
+      const cycleStartIso = new Date(item.cycleStart).toISOString().slice(0, 10);
+      const cycleRange = `${new Date(item.cycleStart).toLocaleDateString()} - ${new Date(item.cycleEnd).toLocaleDateString()}`;
+      const subjectSuffix = item.subjectName ? ` · ${escapeHtml(item.subjectName)}` : '';
+      return `<div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 10px; border-radius:10px; background:rgba(245, 158, 11, 0.08); border:1px solid rgba(245, 158, 11, 0.35);">
+        <div style="font-size:0.85rem; color:var(--text);">
+          <strong>${escapeHtml(item.studentName)}</strong>${subjectSuffix}
+          <span style="color:var(--muted); margin-left:6px;">(${escapeHtml(cycleRange)})</span>
+        </div>
+        <button type="button" class="button-primary" style="padding:5px 10px; font-size:0.78rem; white-space:nowrap;" onclick="openAdvanceInvoiceForm('${escapeHtml(item.studentId)}', '${escapeHtml(cycleStartIso)}')">Generate Invoice</button>
+      </div>`;
+    }).join('');
+
+    bar.style.display = 'block';
+    bar.innerHTML = `<div class="card" style="margin-bottom:20px; border-left:4px solid #f59e0b; background:rgba(245, 158, 11, 0.12); padding:14px 16px;">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:10px; flex-wrap:wrap;">
+        <div style="font-weight:700; color:#d97706; font-size:0.95rem;">Notification: ${escapeHtml(headingText)}</div>
+        <span style="font-size:0.8rem; color:var(--muted);">Advance fee billing requires generating an invoice for the active cycle.</span>
+      </div>
+      <div style="display:grid; gap:8px; max-height:190px; overflow-y:auto;">${chipsHtml}</div>
+    </div>`;
+  }
+
   window.invoiceCycleLoadError = null;
 
   window.getLocalTodayIso = getLocalTodayIso;
 
   window.loadDashboardBillingOverview = async function loadDashboardBillingOverview() {
     window.ungeneratedInvoices = null;
-    window.invoiceCycleLoadError = null;
+    function renderOngoingInvoiceNotification(items) {
+    const badge = document.getElementById('invoicePendingBadge');
+    if (badge) {
+      if (items.length > 0) {
+        badge.textContent = String(items.length);
+        badge.style.display = 'inline-block';
+      } else {
+        badge.textContent = '0';
+        badge.style.display = 'none';
+      }
+    }
+
+    const bar = document.getElementById('ongoingInvoiceNotificationBar');
+    if (!bar) return;
+    if (!items.length) {
+      bar.style.display = 'none';
+      bar.innerHTML = '';
+      return;
+    }
+
+    const ongoingItems = items.filter(function (item) { return item.isOngoingCycle !== false; });
+    const displayItems = ongoingItems.length ? ongoingItems : items;
+    const headingText = ongoingItems.length
+      ? `${ongoingItems.length} Ongoing Cycle Invoice${ongoingItems.length > 1 ? 's' : ''} Not Generated`
+      : `${items.length} Pending Invoice${items.length > 1 ? 's' : ''} Not Generated`;
+
+    const chipsHtml = displayItems.map(function (item) {
+      const cycleStartIso = new Date(item.cycleStart).toISOString().slice(0, 10);
+      const cycleRange = `${new Date(item.cycleStart).toLocaleDateString()} - ${new Date(item.cycleEnd).toLocaleDateString()}`;
+      const subjectSuffix = item.subjectName ? ` · ${escapeHtml(item.subjectName)}` : '';
+      return `<div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 10px; border-radius:10px; background:rgba(245, 158, 11, 0.08); border:1px solid rgba(245, 158, 11, 0.35);">
+        <div style="font-size:0.85rem; color:var(--text);">
+          <strong>${escapeHtml(item.studentName)}</strong>${subjectSuffix}
+          <span style="color:var(--muted); margin-left:6px;">(${escapeHtml(cycleRange)})</span>
+        </div>
+        <button type="button" class="button-primary" style="padding:5px 10px; font-size:0.78rem; white-space:nowrap;" onclick="openAdvanceInvoiceForm('${escapeHtml(item.studentId)}', '${escapeHtml(cycleStartIso)}')">Generate Invoice</button>
+      </div>`;
+    }).join('');
+
+    bar.style.display = 'block';
+    bar.innerHTML = `<div class="card" style="margin-bottom:20px; border-left:4px solid #f59e0b; background:rgba(245, 158, 11, 0.12); padding:14px 16px;">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:10px; flex-wrap:wrap;">
+        <div style="font-weight:700; color:#d97706; font-size:0.95rem;">Notification: ${escapeHtml(headingText)}</div>
+        <span style="font-size:0.8rem; color:var(--muted);">Advance fee billing requires generating an invoice for the active cycle.</span>
+      </div>
+      <div style="display:grid; gap:8px; max-height:190px; overflow-y:auto;">${chipsHtml}</div>
+    </div>`;
+  }
+
+  window.invoiceCycleLoadError = null;
     window.populateInvoiceCycles();
     try {
       const res = await fetch('/api/dashboard/billing-overview', {
@@ -67,8 +165,9 @@
           const cycleStr = `${new Date(item.cycleStart).toLocaleDateString()} - ${new Date(item.cycleEnd).toLocaleDateString()}`;
           const subjectLabel = item.subjectName ? escapeHtml(item.subjectName) : '<span style="color:var(--muted)">Not set yet (enter in Generate Invoice or Edit)</span>';
           const feeLabel = item.fee ? `${escapeHtml(item.fee)} Rs` : 'Enter fee when generating';
+          const ongoingBadge = item.isOngoingCycle ? '<span style="display:inline-block; margin-left:6px; padding:2px 6px; border-radius:999px; font-size:0.7rem; font-weight:600; background:rgba(245,158,11,0.2); color:#d97706;">Ongoing Cycle</span>' : '';
           ugiList.innerHTML += `<div style="padding:8px; border-bottom:1px solid var(--border); font-size:0.85rem;">
-            <strong>${escapeHtml(item.studentName)}</strong><br>
+            <strong>${escapeHtml(item.studentName)}</strong>${ongoingBadge}<br>
             Class: ${subjectLabel}<br>
             Cycle Start: ${escapeHtml(dateStr)}<br>
             Advance Cycle: ${escapeHtml(cycleStr)}<br>
@@ -80,6 +179,8 @@
           ugiList.innerHTML = '<div style="color:var(--muted)">All up to date</div>';
         }
       }
+
+      renderOngoingInvoiceNotification(window.ungeneratedInvoices);
 
       const ugpList = document.getElementById('ungeneratedPayslipsList');
       if (ugpList) {
@@ -102,6 +203,7 @@
     } catch (err) {
       window.invoiceCycleLoadError = err.message || 'Unable to load billing cycles.';
       window.ungeneratedInvoices = [];
+      renderOngoingInvoiceNotification([]);
       const list = document.getElementById('ungeneratedInvoicesList');
       if (list) list.textContent = window.invoiceCycleLoadError;
       window.populateInvoiceCycles();

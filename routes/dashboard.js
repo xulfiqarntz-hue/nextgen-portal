@@ -74,7 +74,8 @@ function getStudentUngeneratedInvoices(student, studentInvoices, now = new Date(
           startingDate: dt,
           fee: detail.packageFee || 0,
           cycleStart,
-          cycleEnd
+          cycleEnd,
+          isOngoingCycle: cycleStart <= asOf && asOf < cycleEnd
         });
       }
     }
