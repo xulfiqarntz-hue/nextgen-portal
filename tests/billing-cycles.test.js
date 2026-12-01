@@ -119,3 +119,18 @@ test('past ungenerated cycle has isOngoingCycle=false while active ongoing cycle
   assert.equal(items[1].isOngoingCycle, true);
   assert.equal(new Date(items[1].cycleStart).toISOString().slice(0, 10), '2026-11-15');
 });
+
+test('future joiningDate whose cycle has not been reached yet produces no ungenerated invoice notification', () => {
+  const student = {
+    _id: 'stu5',
+    name: 'Future Student',
+    timezone: 'Asia/Karachi',
+    studentDetails: [{
+      subjectName: 'Chemistry',
+      joiningDate: new Date('2026-12-10T00:00:00.000Z'),
+      packageFee: 3500
+    }]
+  };
+  const items = getStudentUngeneratedInvoices(student, [], new Date('2026-12-01T10:00:00.000Z'));
+  assert.equal(items.length, 0);
+});
