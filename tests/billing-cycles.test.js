@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { getCompletedMonthlyCycles, getAdvanceMonthlyCycles } = require('../utils/billing-cycles');
 const dashboardRouter = require('../routes/dashboard');
 
-const { getStudentUngeneratedInvoices } = dashboardRouter._helpers;
+const { getStudentUngeneratedInvoices, getTeacherUngeneratedPayslips } = dashboardRouter._helpers;
 
 test('getAdvanceMonthlyCycles starts Cycle 1 immediately on start date', () => {
   const cycles = getAdvanceMonthlyCycles('2026-12-01', new Date('2026-12-01T00:00:00.000Z'));
@@ -157,4 +157,32 @@ test('dismissed invoice cycle notification is excluded while future cycles still
   const janItems = getStudentUngeneratedInvoices(student, [], new Date('2027-01-01T10:00:00.000Z'));
   assert.equal(janItems.length, 1);
   assert.equal(new Date(janItems[0].cycleStart).toISOString().slice(0, 10), '2027-01-01');
+});
+
+test('dismissed payslip cycle notification is excluded from ungeneratedPayslips', () => {
+  const teacher = {
+    _id: 'teach1',
+    name: 'Sir Ali',
+    teacherDetails: [{
+      subjectName: 'Physics',
+      studentId: 'stu6',
+      startDate: new Date(2026, 9, 10),
+      packageFee: 3000
+    }],
+    dismissedPayslipCycles: []
+  };
+  const studentMap = new Map([['stu6', 'Aelia Zehra']]);
+  const now = new Date(2026, 11, 1); // Dec 1, 2026
+
+  const activeItems = getTeacherUngeneratedPayslips(teacher, [], studentMap, now);
+  assert.equal(activeItems.length, 1);
+  assert.equal(activeItems[0].teacherName, 'Sir Ali');
+
+  teacher.dismissedPayslipCycles = [{
+    subjectName: 'Physics',
+    studentId: 'stu6',
+    cycleStart: activeItems[0].cycleStart
+  }];
+  const afterDismiss = getTeacherUngeneratedPayslips(teacher, [], studentMap, now);
+  assert.equal(afterDismiss.length, 0);
 });

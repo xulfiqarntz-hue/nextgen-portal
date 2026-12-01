@@ -20,13 +20,75 @@
     return dt.toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
   }
 
+  function bindDelegatedClick(element, handler) {
+    if (!element || element.dataset.boundActions) return;
+    element.dataset.boundActions = 'true';
+    element.addEventListener('click', handler);
+  }
+
+  async function deleteWithConfirm(confirmText, url, options, onSuccess) {
+    if (!confirm(confirmText)) return;
+    try {
+      const res = await fetch(url, {
+        ...options,
+        headers: {
+          'Authorization': 'Bearer ' + token,
+          ...(options && options.headers ? options.headers : {})
+        }
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Delete request failed.');
+      await onSuccess();
+    } catch (err) {
+      alert(err.message || 'Delete request failed.');
+    }
+  }
+
+  function renderDeleteButton(attrs) {
+    const attrStr = Object.entries(attrs)
+      .map(function (pair) { return `${pair[0]}="${escapeHtml(pair[1])}"`; })
+      .join(' ');
+    return `<button type="button" class="button-secondary" style="padding:4px 9px; font-size:0.75rem; background:#ef4444; color:#fff; border-color:#ef4444; flex-shrink:0;" ${attrStr}>Delete</button>`;
+  }
+
   window.invoiceCycleLoadError = null;
 
   window.getLocalTodayIso = getLocalTodayIso;
 
   window.loadDashboardBillingOverview = async function loadDashboardBillingOverview() {
     window.ungeneratedInvoices = null;
-    window.invoiceCycleLoadError = null;
+    function bindDelegatedClick(element, handler) {
+    if (!element || element.dataset.boundActions) return;
+    element.dataset.boundActions = 'true';
+    element.addEventListener('click', handler);
+  }
+
+  async function deleteWithConfirm(confirmText, url, options, onSuccess) {
+    if (!confirm(confirmText)) return;
+    try {
+      const res = await fetch(url, {
+        ...options,
+        headers: {
+          'Authorization': 'Bearer ' + token,
+          ...(options && options.headers ? options.headers : {})
+        }
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Delete request failed.');
+      await onSuccess();
+    } catch (err) {
+      alert(err.message || 'Delete request failed.');
+    }
+  }
+
+  function renderDeleteButton(attrs) {
+    const attrStr = Object.entries(attrs)
+      .map(function (pair) { return `${pair[0]}="${escapeHtml(pair[1])}"`; })
+      .join(' ');
+    return `<button type="button" class="button-secondary" style="padding:4px 9px; font-size:0.75rem; background:#ef4444; color:#fff; border-color:#ef4444; flex-shrink:0;" ${attrStr}>Delete</button>`;
+  }
+
+  window.invoiceCycleLoadError = null;
     window.populateInvoiceCycles();
     try {
       const res = await fetch('/api/dashboard/billing-overview', {
@@ -38,9 +100,30 @@
 
       const uiList = document.getElementById('unpaidInvoicesList');
       if (uiList) {
+        bindDelegatedClick(uiList, function (event) {
+          const btn = event.target.closest('button[data-action="delete-invoice"]');
+          if (!btn) return;
+          const label = btn.dataset.label || 'this invoice';
+          deleteWithConfirm(
+            `Permanently delete unpaid invoice for ${label}?`,
+            '/api/invoices/' + encodeURIComponent(btn.dataset.id),
+            { method: 'DELETE' },
+            async function () {
+              await Promise.all([
+                typeof loadInvoices === 'function' ? loadInvoices() : Promise.resolve(),
+                window.loadDashboardBillingOverview(),
+                typeof loadDashboardStats === 'function' ? loadDashboardStats() : Promise.resolve()
+              ]);
+            }
+          );
+        });
         uiList.innerHTML = '';
         (data.unpaidInvoices || []).forEach(function (inv) {
-          uiList.innerHTML += `<div style="padding:8px; border-bottom:1px solid var(--border);">${escapeHtml(inv.student?.name)} - ${escapeHtml(inv.month)} (${escapeHtml(inv.total)} Rs)</div>`;
+          const label = `${inv.student?.name || 'Student'} - ${inv.month} (${inv.total} Rs)`;
+          uiList.innerHTML += `<div style="padding:8px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; gap:8px;">
+            <span>${escapeHtml(label)}</span>
+            ${renderDeleteButton({ 'data-action': 'delete-invoice', 'data-id': inv._id, 'data-label': label })}
+          </div>`;
         });
         if (!data.unpaidInvoices?.length) {
           uiList.innerHTML = '<div style="color:var(--muted)">All paid</div>';
@@ -49,9 +132,30 @@
 
       const upList = document.getElementById('unpaidPayslipsList');
       if (upList) {
+        bindDelegatedClick(upList, function (event) {
+          const btn = event.target.closest('button[data-action="delete-payslip"]');
+          if (!btn) return;
+          const label = btn.dataset.label || 'this payslip';
+          deleteWithConfirm(
+            `Permanently delete unpaid payslip for ${label}?`,
+            '/api/payslips/' + encodeURIComponent(btn.dataset.id),
+            { method: 'DELETE' },
+            async function () {
+              await Promise.all([
+                typeof loadPayslips === 'function' ? loadPayslips() : Promise.resolve(),
+                window.loadDashboardBillingOverview(),
+                typeof loadDashboardStats === 'function' ? loadDashboardStats() : Promise.resolve()
+              ]);
+            }
+          );
+        });
         upList.innerHTML = '';
         (data.unpaidPayslips || []).forEach(function (ps) {
-          upList.innerHTML += `<div style="padding:8px; border-bottom:1px solid var(--border);">${escapeHtml(ps.teacher?.name)} - ${escapeHtml(ps.month)} (${escapeHtml(ps.totalSalary)} Rs)</div>`;
+          const label = `${ps.teacher?.name || 'Teacher'} - ${ps.month} (${ps.totalSalary} Rs)`;
+          upList.innerHTML += `<div style="padding:8px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; gap:8px;">
+            <span>${escapeHtml(label)}</span>
+            ${renderDeleteButton({ 'data-action': 'delete-payslip', 'data-id': ps._id, 'data-label': label })}
+          </div>`;
         });
         if (!data.unpaidPayslips?.length) {
           upList.innerHTML = '<div style="color:var(--muted)">All paid</div>';
@@ -76,39 +180,66 @@
           });
         }
         ugiList.innerHTML = '';
-        (data.ungeneratedInvoices || []).forEach(function (item) {
-          const dateStr = new Date(item.startingDate).toLocaleDateString();
+        const completedUngenerated = (data.ungeneratedInvoices || []).filter(function (item) {
+          return !item.isOngoingCycle;
+        });
+        completedUngenerated.forEach(function (item) {
           const cycleStartIso = new Date(item.cycleStart).toISOString().slice(0, 10);
-          const cycleStr = `${new Date(item.cycleStart).toLocaleDateString()} - ${new Date(item.cycleEnd).toLocaleDateString()}`;
-          const subjectLabel = item.subjectName ? escapeHtml(item.subjectName) : '<span style="color:var(--muted)">Not set yet (enter in Generate Invoice or Edit)</span>';
-          const feeLabel = item.fee ? `${escapeHtml(item.fee)} Rs` : 'Enter fee when generating';
-          ugiList.innerHTML += `<div style="padding:8px; border-bottom:1px solid var(--border); font-size:0.85rem;">
-            <strong>${escapeHtml(item.studentName)}</strong><br>
-            Class: ${subjectLabel}<br>
-            Cycle Start: ${escapeHtml(dateStr)}<br>
-            Billing Cycle: ${escapeHtml(cycleStr)}<br>
-            Fee: ${feeLabel}<br>
-            <div style="display:flex; gap:6px; margin-top:6px; flex-wrap:wrap;">
+          ugiList.innerHTML += `<div style="padding:8px; border-bottom:1px solid var(--border); font-size:0.85rem; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+            <strong>${escapeHtml(item.studentName)}</strong>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
               <button type="button" class="button-primary" style="padding:5px 10px; font-size:0.78rem;" data-action="generate" data-student-id="${escapeHtml(item.studentId)}" data-cycle-start="${escapeHtml(cycleStartIso)}">Generate Invoice</button>
               <button type="button" class="button-secondary" style="padding:5px 10px; font-size:0.78rem; background:#ef4444; color:#fff; border-color:#ef4444;" data-action="delete" data-student-id="${escapeHtml(item.studentId)}" data-subject-name="${escapeHtml(item.subjectName || '')}" data-cycle-start="${escapeHtml(cycleStartIso)}" data-student-name="${escapeHtml(item.studentName || '')}">Delete</button>
             </div>
           </div>`;
         });
-        if (!data.ungeneratedInvoices?.length) {
+        if (!completedUngenerated.length) {
           ugiList.innerHTML = '<div style="color:var(--muted)">All up to date</div>';
         }
       }
 
       const ugpList = document.getElementById('ungeneratedPayslipsList');
       if (ugpList) {
+        bindDelegatedClick(ugpList, function (event) {
+          const btn = event.target.closest('button[data-action="dismiss-payslip"]');
+          if (!btn) return;
+          const label = `${btn.dataset.teacherName || 'Teacher'} (${btn.dataset.studentName || 'Student'})`;
+          deleteWithConfirm(
+            `Delete ungenerated payslip notification for ${label}?`,
+            '/api/dashboard/ungenerated-payslips/dismiss',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                teacherId: btn.dataset.teacherId || '',
+                studentId: btn.dataset.studentId || '',
+                subjectName: btn.dataset.subjectName || '',
+                cycleStart: btn.dataset.cycleStart || ''
+              })
+            },
+            window.loadDashboardBillingOverview
+          );
+        });
         ugpList.innerHTML = '';
         (data.ungeneratedPayslips || []).forEach(function (item) {
           const dateStr = new Date(item.startingDate).toLocaleDateString();
-          ugpList.innerHTML += `<div style="padding:8px; border-bottom:1px solid var(--border); font-size:0.85rem;">
-            <strong>${escapeHtml(item.teacherName)}</strong> (for ${escapeHtml(item.studentName)})<br>
-            Class: ${escapeHtml(item.subjectName || 'N/A')}<br>
-            Start Date: ${escapeHtml(dateStr)}<br>
-            Fee: ${escapeHtml(item.fee || 0)} Rs
+          const cycleStartIso = item.cycleStart ? new Date(item.cycleStart).toISOString().slice(0, 10) : '';
+          ugpList.innerHTML += `<div style="padding:8px; border-bottom:1px solid var(--border); font-size:0.85rem; display:flex; align-items:flex-start; justify-content:space-between; gap:8px;">
+            <div>
+              <strong>${escapeHtml(item.teacherName)}</strong> (for ${escapeHtml(item.studentName)})<br>
+              Class: ${escapeHtml(item.subjectName || 'N/A')}<br>
+              Start Date: ${escapeHtml(dateStr)}<br>
+              Fee: ${escapeHtml(item.fee || 0)} Rs
+            </div>
+            ${renderDeleteButton({
+              'data-action': 'dismiss-payslip',
+              'data-teacher-id': item.teacherId || '',
+              'data-student-id': item.studentId || '',
+              'data-subject-name': item.subjectName || '',
+              'data-cycle-start': cycleStartIso,
+              'data-teacher-name': item.teacherName || '',
+              'data-student-name': item.studentName || ''
+            })}
           </div>`;
         });
         if (!data.ungeneratedPayslips?.length) {

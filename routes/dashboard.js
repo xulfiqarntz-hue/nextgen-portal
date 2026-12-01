@@ -92,6 +92,76 @@ function getStudentUngeneratedInvoices(student, studentInvoices, now = new Date(
   return items;
 }
 
+function getTeacherUngeneratedPayslips(teacher, teacherPayslips, studentNameMap, now = new Date()) {
+  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+  const dismissedCycles = teacher.dismissedPayslipCycles || [];
+  const items = [];
+
+  for (const detail of (teacher.teacherDetails || [])) {
+    if (!detail.startDate) continue;
+    const dt = new Date(detail.startDate);
+    if (isNaN(dt.getTime())) continue;
+
+    const studentIdStr = detail.studentId ? detail.studentId.toString() : '';
+    const studentName = (studentIdStr && studentNameMap.get(studentIdStr)) || 'Unknown Student';
+
+    // Determine the most recent cycle that should have been generated.
+    // A payslip is due 30 days after the cycle start.
+    let monthOffset = -1;
+    let targetDate = new Date(now.getFullYear(), now.getMonth() + monthOffset, dt.getDate() + 30);
+
+    if (now.getTime() < targetDate.getTime()) {
+      monthOffset = -2;
+      targetDate = new Date(now.getFullYear(), now.getMonth() + monthOffset, dt.getDate() + 30);
+    }
+
+    if (targetDate.getTime() < dt.getTime()) {
+      continue;
+    }
+
+    const cycleStart = new Date(now.getFullYear(), now.getMonth() + monthOffset, dt.getDate());
+    const cycleStartUtc = new Date(Date.UTC(cycleStart.getFullYear(), cycleStart.getMonth(), cycleStart.getDate()));
+    const cycleStartKey = cycleStartUtc.toISOString().slice(0, 10);
+    const normalizedSubject = String(detail.subjectName || '').trim().toLowerCase();
+
+    const isDismissed = dismissedCycles.some((entry) =>
+      String(entry.subjectName || '').trim().toLowerCase() === normalizedSubject &&
+      String(entry.studentId || '') === studentIdStr &&
+      new Date(entry.cycleStart).toISOString().slice(0, 10) === cycleStartKey
+    );
+    if (isDismissed) continue;
+
+    const startOfDay = new Date(Date.UTC(cycleStart.getFullYear(), cycleStart.getMonth(), cycleStart.getDate() - 1, 0, 0, 0));
+    const endOfDay = new Date(Date.UTC(cycleStart.getFullYear(), cycleStart.getMonth(), cycleStart.getDate() + 1, 23, 59, 59, 999));
+
+    const slipsInWindow = teacherPayslips.filter((slip) => {
+      if (slip.billingPeriodStart) {
+        const bps = new Date(slip.billingPeriodStart);
+        return bps >= startOfDay && bps <= endOfDay;
+      }
+      const created = new Date(slip.createdAt);
+      return created >= startOfMonth && created <= endOfMonth;
+    });
+
+    const slipExists = slipsInWindow.some((s) => s.amount === detail.packageFee) || slipsInWindow.length > 0;
+    if (!slipExists) {
+      items.push({
+        teacherId: teacher._id,
+        teacherName: teacher.name,
+        studentId: studentIdStr,
+        studentName,
+        subjectName: detail.subjectName,
+        startingDate: dt,
+        fee: detail.packageFee,
+        targetDate,
+        cycleStart: cycleStartUtc
+      });
+    }
+  }
+  return items;
+}
+
 router.get('/billing-overview', verifyToken, allowRoles('mainadmin', 'subadmin'), async (req, res) => {
   try {
     const unpaidInvoices = await Invoice.find({ status: 'unpaid' }).populate('student', 'name email').populate('teacher', 'name email').sort({ createdAt: -1 });
@@ -99,12 +169,12 @@ router.get('/billing-overview', verifyToken, allowRoles('mainadmin', 'subadmin')
     
     // Logic for finding ungenerated invoices/payslips
     const now = new Date();
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-    const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
     
     const students = await User.find({ role: 'student' });
     const teachers = await User.find({ role: 'teacher' });
     const invoices = await Invoice.find().select('student subjects className month billingPeriodStart');
+    const payslips = await Payslip.find().select('teacher amount billingPeriodStart createdAt');
+    const studentNameMap = new Map(students.map((s) => [s._id.toString(), s.name]));
 
     let ungeneratedInvoices = [];
     let ungeneratedPayslips = [];
@@ -117,66 +187,8 @@ router.get('/billing-overview', verifyToken, allowRoles('mainadmin', 'subadmin')
 
     // Check teachers
     for (const teacher of teachers) {
-      if (teacher.teacherDetails && teacher.teacherDetails.length > 0) {
-        for (const detail of teacher.teacherDetails) {
-          if (!detail.startDate) continue;
-          const dt = new Date(detail.startDate);
-          if (isNaN(dt.getTime())) continue;
-          
-          const studentNameObj = await User.findById(detail.studentId).select('name');
-          const studentName = studentNameObj ? studentNameObj.name : 'Unknown Student';
-
-          // Determine the most recent cycle that should have been generated.
-          // A payslip is due 30 days after the cycle start.
-          let monthOffset = -1;
-          let targetDate = new Date(now.getFullYear(), now.getMonth() + monthOffset, dt.getDate() + 30);
-          
-          if (now.getTime() < targetDate.getTime()) {
-             // Current month's 30-day cycle hasn't finished yet, check previous month's
-             monthOffset = -2;
-             targetDate = new Date(now.getFullYear(), now.getMonth() + monthOffset, dt.getDate() + 30);
-          }
-          
-          if (targetDate.getTime() < dt.getTime()) {
-             // It hasn't even been 30 days since the class started
-             continue;
-          }
-
-          // The billing cycle start date for this target date
-          const cycleStart = new Date(now.getFullYear(), now.getMonth() + monthOffset, dt.getDate());
-          
-          // Timezone safe window: +/- 1.5 days around the expected cycle start date
-          const startOfDay = new Date(Date.UTC(cycleStart.getFullYear(), cycleStart.getMonth(), cycleStart.getDate() - 1, 0, 0, 0));
-          const endOfDay = new Date(Date.UTC(cycleStart.getFullYear(), cycleStart.getMonth(), cycleStart.getDate() + 1, 23, 59, 59, 999));
-          
-          // Since payslips don't have subjectName, we rely on the target date window. 
-          const slipsInWindow = await Payslip.find({ 
-            teacher: teacher._id,
-            $or: [
-              { billingPeriodStart: { $gte: startOfDay, $lte: endOfDay } },
-              { createdAt: { $gte: startOfMonth, $lte: endOfMonth }, billingPeriodStart: null }
-            ]
-          });
-
-          let slipExists = false;
-          // Simple heuristic: if we have a payslip with gross amount == packageFee, it's a match.
-          const matchByFee = slipsInWindow.find(s => s.amount === detail.packageFee);
-          if (matchByFee) slipExists = true;
-          else if (slipsInWindow.length > 0) slipExists = true; // fallback
-
-          if (!slipExists) {
-            ungeneratedPayslips.push({
-              teacherId: teacher._id,
-              teacherName: teacher.name,
-              studentName: studentName,
-              subjectName: detail.subjectName,
-              startingDate: dt,
-              fee: detail.packageFee,
-              targetDate: targetDate
-            });
-          }
-        }
-      }
+      const teacherPayslips = payslips.filter((slip) => slip.teacher.toString() === teacher._id.toString());
+      ungeneratedPayslips.push(...getTeacherUngeneratedPayslips(teacher, teacherPayslips, studentNameMap, now));
     }
 
     res.json({
@@ -190,47 +202,92 @@ router.get('/billing-overview', verifyToken, allowRoles('mainadmin', 'subadmin')
   }
 });
 
+async function dismissUserCycleNotification({ userId, expectedRole, fieldName, isSameEntry, newEntry }) {
+  const user = await User.findById(userId);
+  if (!user || user.role !== expectedRole) {
+    return { status: 404, error: `${expectedRole === 'student' ? 'Student' : 'Teacher'} not found.` };
+  }
+  const existing = user[fieldName] || [];
+  if (!existing.some(isSameEntry)) {
+    user[fieldName] = existing;
+    user[fieldName].push(newEntry);
+    await user.save();
+  }
+  return { status: 200 };
+}
+
+function normalizeDismissCycleDate(cycleStart) {
+  const parsedStart = new Date(cycleStart);
+  if (Number.isNaN(parsedStart.getTime())) return null;
+  return new Date(`${parsedStart.toISOString().slice(0, 10)}T00:00:00.000Z`);
+}
+
 router.post('/ungenerated-invoices/dismiss', verifyToken, allowRoles('mainadmin', 'subadmin'), async (req, res) => {
   try {
     const { studentId, subjectName, cycleStart } = req.body;
     if (!studentId || !cycleStart) {
       return res.status(400).json({ error: 'studentId and cycleStart are required.' });
     }
-
-    const parsedStart = new Date(cycleStart);
-    if (Number.isNaN(parsedStart.getTime())) {
+    const normalizedCycleStart = normalizeDismissCycleDate(cycleStart);
+    if (!normalizedCycleStart) {
       return res.status(400).json({ error: 'Invalid cycleStart.' });
     }
 
-    const normalizedCycleStart = new Date(`${parsedStart.toISOString().slice(0, 10)}T00:00:00.000Z`);
     const normalizedSubject = String(subjectName || '').trim();
-
-    const student = await User.findById(studentId);
-    if (!student || student.role !== 'student') {
-      return res.status(404).json({ error: 'Student not found.' });
-    }
-
     const cycleKey = normalizedCycleStart.toISOString().slice(0, 10);
-    const alreadyDismissed = (student.dismissedInvoiceCycles || []).some((entry) =>
-      String(entry.subjectName || '').trim().toLowerCase() === normalizedSubject.toLowerCase() &&
-      new Date(entry.cycleStart).toISOString().slice(0, 10) === cycleKey
-    );
+    const result = await dismissUserCycleNotification({
+      userId: studentId,
+      expectedRole: 'student',
+      fieldName: 'dismissedInvoiceCycles',
+      isSameEntry: (entry) =>
+        String(entry.subjectName || '').trim().toLowerCase() === normalizedSubject.toLowerCase() &&
+        new Date(entry.cycleStart).toISOString().slice(0, 10) === cycleKey,
+      newEntry: { subjectName: normalizedSubject, cycleStart: normalizedCycleStart }
+    });
 
-    if (!alreadyDismissed) {
-      student.dismissedInvoiceCycles = student.dismissedInvoiceCycles || [];
-      student.dismissedInvoiceCycles.push({
-        subjectName: normalizedSubject,
-        cycleStart: normalizedCycleStart
-      });
-      await student.save();
-    }
-
+    if (result.error) return res.status(result.status).json({ error: result.error });
     res.json({ message: 'Notification deleted.' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-router._helpers = { getStudentUngeneratedInvoices, toLocalUtcMidnight };
+router.post('/ungenerated-payslips/dismiss', verifyToken, allowRoles('mainadmin', 'subadmin'), async (req, res) => {
+  try {
+    const { teacherId, studentId, subjectName, cycleStart } = req.body;
+    if (!teacherId || !cycleStart) {
+      return res.status(400).json({ error: 'teacherId and cycleStart are required.' });
+    }
+    const normalizedCycleStart = normalizeDismissCycleDate(cycleStart);
+    if (!normalizedCycleStart) {
+      return res.status(400).json({ error: 'Invalid cycleStart.' });
+    }
+
+    const normalizedSubject = String(subjectName || '').trim();
+    const normalizedStudentId = String(studentId || '').trim();
+    const cycleKey = normalizedCycleStart.toISOString().slice(0, 10);
+    const result = await dismissUserCycleNotification({
+      userId: teacherId,
+      expectedRole: 'teacher',
+      fieldName: 'dismissedPayslipCycles',
+      isSameEntry: (entry) =>
+        String(entry.subjectName || '').trim().toLowerCase() === normalizedSubject.toLowerCase() &&
+        String(entry.studentId || '') === normalizedStudentId &&
+        new Date(entry.cycleStart).toISOString().slice(0, 10) === cycleKey,
+      newEntry: {
+        subjectName: normalizedSubject,
+        ...(normalizedStudentId ? { studentId: normalizedStudentId } : {}),
+        cycleStart: normalizedCycleStart
+      }
+    });
+
+    if (result.error) return res.status(result.status).json({ error: result.error });
+    res.json({ message: 'Notification deleted.' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router._helpers = { getStudentUngeneratedInvoices, getTeacherUngeneratedPayslips, toLocalUtcMidnight };
 
 module.exports = router;

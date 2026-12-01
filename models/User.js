@@ -20,6 +20,11 @@ const userSchema = new mongoose.Schema({
     subjectName: { type: String, default: '' },
     cycleStart: { type: Date, required: true }
   }],
+  dismissedPayslipCycles: [{
+    subjectName: { type: String, default: '' },
+    studentId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    cycleStart: { type: Date, required: true }
+  }],
   teacherDetails: [{
     subjectName: { type: String },
     startDate: { type: Date },
