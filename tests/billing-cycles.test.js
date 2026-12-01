@@ -134,3 +134,27 @@ test('future joiningDate whose cycle has not been reached yet produces no ungene
   const items = getStudentUngeneratedInvoices(student, [], new Date('2026-12-01T10:00:00.000Z'));
   assert.equal(items.length, 0);
 });
+
+test('dismissed invoice cycle notification is excluded while future cycles still notify', () => {
+  const student = {
+    _id: 'stu6',
+    name: 'Aelia Zehra',
+    timezone: 'Asia/Karachi',
+    studentDetails: [{
+      subjectName: 'Mathematics',
+      joiningDate: new Date('2026-12-01T00:00:00.000Z'),
+      packageFee: 5000
+    }],
+    dismissedInvoiceCycles: [{
+      subjectName: 'Mathematics',
+      cycleStart: new Date('2026-12-01T00:00:00.000Z')
+    }]
+  };
+
+  const decItems = getStudentUngeneratedInvoices(student, [], new Date('2026-12-10T10:00:00.000Z'));
+  assert.equal(decItems.length, 0);
+
+  const janItems = getStudentUngeneratedInvoices(student, [], new Date('2027-01-01T10:00:00.000Z'));
+  assert.equal(janItems.length, 1);
+  assert.equal(new Date(janItems[0].cycleStart).toISOString().slice(0, 10), '2027-01-01');
+});

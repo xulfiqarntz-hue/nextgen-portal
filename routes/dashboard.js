@@ -48,15 +48,24 @@ function getStudentUngeneratedInvoices(student, studentInvoices, now = new Date(
     ? student.studentDetails
     : [{ subjectName: '', joiningDate: fallbackStart, packageFee: 0 }];
 
+  const dismissedCycles = student.dismissedInvoiceCycles || [];
+
   const items = [];
   for (const detail of details) {
     const dt = detail.joiningDate ? new Date(detail.joiningDate) : fallbackStart;
     if (isNaN(dt.getTime())) continue;
 
-    const hasSubject = Boolean(String(detail.subjectName || '').trim());
+    const normalizedSubject = String(detail.subjectName || '').trim().toLowerCase();
+    const hasSubject = Boolean(normalizedSubject);
     for (const { cycleStart, cycleEnd } of getAdvanceMonthlyCycles(dt, asOf)) {
       const cycleStartKey = cycleStart.toISOString().slice(0, 10);
       const cycleMonthKey = cycleStart.toISOString().slice(0, 7);
+      const isDismissed = dismissedCycles.some((entry) =>
+        String(entry.subjectName || '').trim().toLowerCase() === normalizedSubject &&
+        new Date(entry.cycleStart).toISOString().slice(0, 10) === cycleStartKey
+      );
+      if (isDismissed) continue;
+
       const invoiceExists = studentInvoices.some((invoice) => {
         if (hasSubject && !invoiceIncludesSubject(invoice, detail.subjectName)) return false;
         if (invoice.billingPeriodStart) {
@@ -176,6 +185,47 @@ router.get('/billing-overview', verifyToken, allowRoles('mainadmin', 'subadmin')
       ungeneratedInvoices,
       ungeneratedPayslips
     });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/ungenerated-invoices/dismiss', verifyToken, allowRoles('mainadmin', 'subadmin'), async (req, res) => {
+  try {
+    const { studentId, subjectName, cycleStart } = req.body;
+    if (!studentId || !cycleStart) {
+      return res.status(400).json({ error: 'studentId and cycleStart are required.' });
+    }
+
+    const parsedStart = new Date(cycleStart);
+    if (Number.isNaN(parsedStart.getTime())) {
+      return res.status(400).json({ error: 'Invalid cycleStart.' });
+    }
+
+    const normalizedCycleStart = new Date(`${parsedStart.toISOString().slice(0, 10)}T00:00:00.000Z`);
+    const normalizedSubject = String(subjectName || '').trim();
+
+    const student = await User.findById(studentId);
+    if (!student || student.role !== 'student') {
+      return res.status(404).json({ error: 'Student not found.' });
+    }
+
+    const cycleKey = normalizedCycleStart.toISOString().slice(0, 10);
+    const alreadyDismissed = (student.dismissedInvoiceCycles || []).some((entry) =>
+      String(entry.subjectName || '').trim().toLowerCase() === normalizedSubject.toLowerCase() &&
+      new Date(entry.cycleStart).toISOString().slice(0, 10) === cycleKey
+    );
+
+    if (!alreadyDismissed) {
+      student.dismissedInvoiceCycles = student.dismissedInvoiceCycles || [];
+      student.dismissedInvoiceCycles.push({
+        subjectName: normalizedSubject,
+        cycleStart: normalizedCycleStart
+      });
+      await student.save();
+    }
+
+    res.json({ message: 'Notification deleted.' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

@@ -16,6 +16,10 @@ const userSchema = new mongoose.Schema({
     joiningDate: { type: Date },
     packageFee: { type: Number }
   }],
+  dismissedInvoiceCycles: [{
+    subjectName: { type: String, default: '' },
+    cycleStart: { type: Date, required: true }
+  }],
   teacherDetails: [{
     subjectName: { type: String },
     startDate: { type: Date },

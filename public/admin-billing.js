@@ -60,6 +60,21 @@
 
       const ugiList = document.getElementById('ungeneratedInvoicesList');
       if (ugiList) {
+        if (!ugiList.dataset.boundActions) {
+          ugiList.dataset.boundActions = 'true';
+          ugiList.addEventListener('click', function (event) {
+            const btn = event.target.closest('button[data-action]');
+            if (!btn) return;
+            const studentId = btn.dataset.studentId || '';
+            const cycleStart = btn.dataset.cycleStart || '';
+            const subjectName = btn.dataset.subjectName || '';
+            if (btn.dataset.action === 'generate') {
+              window.openAdvanceInvoiceForm(studentId, cycleStart);
+            } else if (btn.dataset.action === 'delete') {
+              window.deleteUngeneratedInvoiceNotification(studentId, subjectName, cycleStart, btn.dataset.studentName || '');
+            }
+          });
+        }
         ugiList.innerHTML = '';
         (data.ungeneratedInvoices || []).forEach(function (item) {
           const dateStr = new Date(item.startingDate).toLocaleDateString();
@@ -73,7 +88,10 @@
             Cycle Start: ${escapeHtml(dateStr)}<br>
             Billing Cycle: ${escapeHtml(cycleStr)}<br>
             Fee: ${feeLabel}<br>
-            <button type="button" class="button-primary" style="margin-top:6px; padding:5px 10px; font-size:0.78rem;" onclick="openAdvanceInvoiceForm('${escapeHtml(item.studentId)}', '${escapeHtml(cycleStartIso)}')">Generate Invoice</button>
+            <div style="display:flex; gap:6px; margin-top:6px; flex-wrap:wrap;">
+              <button type="button" class="button-primary" style="padding:5px 10px; font-size:0.78rem;" data-action="generate" data-student-id="${escapeHtml(item.studentId)}" data-cycle-start="${escapeHtml(cycleStartIso)}">Generate Invoice</button>
+              <button type="button" class="button-secondary" style="padding:5px 10px; font-size:0.78rem; background:#ef4444; color:#fff; border-color:#ef4444;" data-action="delete" data-student-id="${escapeHtml(item.studentId)}" data-subject-name="${escapeHtml(item.subjectName || '')}" data-cycle-start="${escapeHtml(cycleStartIso)}" data-student-name="${escapeHtml(item.studentName || '')}">Delete</button>
+            </div>
           </div>`;
         });
         if (!data.ungeneratedInvoices?.length) {
@@ -198,6 +216,23 @@
     if (monthInput && cycleStart && (!monthInput.value.trim() || monthInput.dataset.autoFilled === 'true')) {
       monthInput.value = formatCycleMonthLabel(cycleStart);
       monthInput.dataset.autoFilled = 'true';
+    }
+  };
+
+  window.deleteUngeneratedInvoiceNotification = async function deleteUngeneratedInvoiceNotification(studentId, subjectName, cycleStart, studentName) {
+    const label = studentName ? `${studentName} (${cycleStart})` : cycleStart;
+    if (!confirm(`Delete ungenerated invoice notification for ${label}?`)) return;
+    try {
+      const res = await fetch('/api/dashboard/ungenerated-invoices/dismiss', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+        body: JSON.stringify({ studentId, subjectName, cycleStart })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Unable to delete notification.');
+      await window.loadDashboardBillingOverview();
+    } catch (err) {
+      alert(err.message || 'Unable to delete notification.');
     }
   };
 
