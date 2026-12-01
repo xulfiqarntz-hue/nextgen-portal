@@ -1,0 +1,100 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const { getCompletedMonthlyCycles, getAdvanceMonthlyCycles } = require('../utils/billing-cycles');
+const dashboardRouter = require('../routes/dashboard');
+
+const { getStudentUngeneratedInvoices } = dashboardRouter._helpers;
+
+test('getAdvanceMonthlyCycles starts Cycle 1 immediately on start date', () => {
+  const cycles = getAdvanceMonthlyCycles('2026-12-01', new Date('2026-12-01T00:00:00.000Z'));
+  assert.equal(cycles.length, 1);
+  assert.equal(cycles[0].cycleStart.toISOString().slice(0, 10), '2026-12-01');
+  assert.equal(cycles[0].cycleEnd.toISOString().slice(0, 10), '2027-01-01');
+});
+
+test('getAdvanceMonthlyCycles opens Cycle 2 as soon as the second month starts', () => {
+  const cycles = getAdvanceMonthlyCycles('2026-12-01', new Date('2027-01-01T12:00:00.000Z'));
+  assert.equal(cycles.length, 2);
+  assert.equal(cycles[0].cycleStart.toISOString().slice(0, 10), '2026-12-01');
+  assert.equal(cycles[1].cycleStart.toISOString().slice(0, 10), '2027-01-01');
+  assert.equal(cycles[1].cycleEnd.toISOString().slice(0, 10), '2027-02-01');
+});
+
+test('getAdvanceMonthlyCycles clamps end-of-month joining dates properly', () => {
+  const cycles = getAdvanceMonthlyCycles('2026-01-31', new Date('2026-03-01T00:00:00.000Z'));
+  assert.equal(cycles.length, 2);
+  assert.equal(cycles[0].cycleStart.toISOString().slice(0, 10), '2026-01-31');
+  assert.equal(cycles[0].cycleEnd.toISOString().slice(0, 10), '2026-02-28');
+  assert.equal(cycles[1].cycleStart.toISOString().slice(0, 10), '2026-02-28');
+  assert.equal(cycles[1].cycleEnd.toISOString().slice(0, 10), '2026-03-31');
+});
+
+test('getCompletedMonthlyCycles still requires cycleEnd <= now', () => {
+  const cycles = getCompletedMonthlyCycles('2026-12-01', new Date('2026-12-15T00:00:00.000Z'));
+  assert.equal(cycles.length, 0);
+});
+
+test('newly added student without studentDetails immediately gets an ungenerated advance invoice', () => {
+  const student = {
+    _id: 'stu1',
+    name: 'Aelia Zehra',
+    timezone: 'Asia/Karachi',
+    createdAt: new Date('2026-12-01T14:30:00.000Z'), // 19:30 PKT on Dec 1
+    studentDetails: []
+  };
+  const now = new Date('2026-12-01T14:35:00.000Z');
+  const items = getStudentUngeneratedInvoices(student, [], now);
+
+  assert.equal(items.length, 1);
+  assert.equal(items[0].studentName, 'Aelia Zehra');
+  assert.equal(new Date(items[0].cycleStart).toISOString().slice(0, 10), '2026-12-01');
+  assert.equal(new Date(items[0].cycleEnd).toISOString().slice(0, 10), '2027-01-01');
+});
+
+test('student with joiningDate today in PKT gets advance invoice immediately even before 05:00 PKT UTC rollover', () => {
+  const student = {
+    _id: 'stu2',
+    name: 'Aelia Zehra',
+    timezone: 'Asia/Karachi',
+    studentDetails: [{
+      subjectName: 'Mathematics',
+      joiningDate: new Date('2026-12-01T00:00:00.000Z'),
+      packageFee: 5000
+    }]
+  };
+  // 02:00 AM PKT on Dec 1 == 21:00 UTC on Nov 30
+  const now = new Date('2026-11-30T21:00:00.000Z');
+  const items = getStudentUngeneratedInvoices(student, [], now);
+
+  assert.equal(items.length, 1);
+  assert.equal(items[0].subjectName, 'Mathematics');
+  assert.equal(items[0].fee, 5000);
+});
+
+test('generating invoice for the advance cycle clears it from ungeneratedInvoices', () => {
+  const student = {
+    _id: 'stu3',
+    name: 'Aelia Zehra',
+    timezone: 'Asia/Karachi',
+    studentDetails: [{
+      subjectName: 'Mathematics',
+      joiningDate: new Date('2026-12-01T00:00:00.000Z'),
+      packageFee: 5000
+    }]
+  };
+  const invoices = [{
+    student: 'stu3',
+    subjects: [{ name: 'Mathematics', amount: 5000 }],
+    month: 'December 2026',
+    billingPeriodStart: new Date('2026-12-01T00:00:00.000Z')
+  }];
+
+  const decItems = getStudentUngeneratedInvoices(student, invoices, new Date('2026-12-10T10:00:00.000Z'));
+  assert.equal(decItems.length, 0);
+
+  // Next cycle becomes due on Jan 1
+  const janItems = getStudentUngeneratedInvoices(student, invoices, new Date('2027-01-01T10:00:00.000Z'));
+  assert.equal(janItems.length, 1);
+  assert.equal(new Date(janItems[0].cycleStart).toISOString().slice(0, 10), '2027-01-01');
+});

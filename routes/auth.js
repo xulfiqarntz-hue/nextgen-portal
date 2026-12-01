@@ -8,14 +8,24 @@ const router = express.Router();
 
 router.post('/register', verifyToken, allowRoles('mainadmin', 'subadmin'), async (req, res) => {
   try {
-    const { name, email, password, role } = req.body;
+    const { name, email, password, role, studentDetails, teacherDetails, timezone } = req.body;
 
     if (req.user.role === 'subadmin' && !['teacher', 'student'].includes(role)) {
       return res.status(403).json({ error: 'Sub Admins can only create teacher or student accounts' });
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
-    const newUser = new User({ name, email, password: hashedPassword, role });
+    const userPayload = { name, email, password: hashedPassword, role };
+    if (role === 'student' && Array.isArray(studentDetails) && studentDetails.length > 0) {
+      userPayload.studentDetails = studentDetails;
+    }
+    if (role === 'teacher' && Array.isArray(teacherDetails) && teacherDetails.length > 0) {
+      userPayload.teacherDetails = teacherDetails;
+    }
+    if (timezone) {
+      userPayload.timezone = timezone;
+    }
+    const newUser = new User(userPayload);
     await newUser.save();
     res.status(201).json({ message: 'User created successfully', user: newUser });
   } catch (err) {
@@ -60,7 +70,7 @@ router.get('/me', verifyToken, async (req, res) => {
 router.put('/profile', verifyToken, async (req, res) => {
   try {
     const { name, email, password, profilePicture } = req.body;
-    
+
     // Find the user
     const user = await User.findById(req.user.id);
     if (!user) return res.status(404).json({ error: 'User not found' });
@@ -83,9 +93,9 @@ router.put('/profile', verifyToken, async (req, res) => {
 
     await user.save();
 
-    res.json({ 
-      message: 'Profile updated successfully', 
-      user: { id: user._id, name: user.name, email: user.email, role: user.role, profilePicture: user.profilePicture } 
+    res.json({
+      message: 'Profile updated successfully',
+      user: { id: user._id, name: user.name, email: user.email, role: user.role, profilePicture: user.profilePicture }
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -115,7 +125,7 @@ router.put('/edit/:id', verifyToken, allowRoles('mainadmin', 'subadmin'), async 
       const hashedPassword = await bcrypt.hash(password, 10);
       user.password = hashedPassword;
     }
-    
+
     if (studentDetails !== undefined) user.studentDetails = studentDetails;
     if (teacherDetails !== undefined) user.teacherDetails = teacherDetails;
     if (timezone !== undefined) user.timezone = timezone;

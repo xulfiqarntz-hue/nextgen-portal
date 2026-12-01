@@ -415,7 +415,7 @@
         <header><h3>Students</h3></header>
         <div class="card">
           <table class="table">
-            <thead><tr><th>Name</th><th>Email</th><th>Action</th></tr></thead>
+            <thead><tr><th>Name</th><th>Email</th><th>Details</th><th>Action</th></tr></thead>
             <tbody id="studentTableBody"></tbody>
           </table>
         </div>
@@ -428,6 +428,9 @@
             <div class="form-group"><label>Name</label><input id="newStudentName" placeholder="Full name"></div>
             <div class="form-group"><label>Email</label><input id="newStudentEmail" type="email" placeholder="student@example.com"></div>
             <div class="form-group"><label>Password</label><input id="newStudentPassword" type="password" placeholder="Password"></div>
+            <div class="form-group"><label>Subject (Optional)</label><input id="newStudentSubject" placeholder="e.g. Mathematics"></div>
+            <div class="form-group"><label>Joining Date (Cycle Start)</label><input id="newStudentJoiningDate" type="date"></div>
+            <div class="form-group"><label>Package Fee (Rs, Optional)</label><input id="newStudentFee" type="number" min="0" placeholder="0"></div>
           </div>
           <div class="inline-actions">
             <button class="button-primary" onclick="createStudent()">Create Student</button>
@@ -525,7 +528,7 @@
         <div class="card">
           <div class="form-grid">
             <div class="form-group"><label>Student</label><select id="invoiceStudentSelect" onchange="populateInvoiceCycles()"></select></div>
-            <div class="form-group"><label>Billing Cycle</label><select id="invoiceCycleSelect"><option value="">Select Cycle</option></select></div>
+            <div class="form-group"><label>Billing Cycle</label><select id="invoiceCycleSelect" onchange="populateInvoiceSubjects()"><option value="">Select Cycle</option></select></div>
             <div class="form-group"><label>Month</label><input id="invoiceMonth" placeholder="March 2026"></div>
             <div class="form-group"><label>Subject 1 Name</label><input id="invSub1Name" placeholder="e.g. Mathematics"></div>
             <div class="form-group"><label>Subject 1 Amount</label><input id="invSub1Amt" type="number" placeholder="0" min="0"></div>
@@ -727,6 +730,7 @@
     </div>
   </div>
 
+  <script src="/admin-billing.js"></script>
   <script>
     const token = localStorage.getItem('token');
     const name = localStorage.getItem('name');
@@ -784,62 +788,7 @@
       loadDashboardBillingOverview();
     }
 
-    async function loadDashboardBillingOverview() {
-      try {
-        const res = await fetch('/api/dashboard/billing-overview', { headers: { 'Authorization': 'Bearer ' + token } });
-        const data = await res.json();
-        
-        const uiList = document.getElementById('unpaidInvoicesList');
-        if (uiList) {
-          uiList.innerHTML = '';
-          data.unpaidInvoices?.forEach(inv => {
-            uiList.innerHTML += `<div style="padding:8px; border-bottom:1px solid var(--border);">${inv.student?.name} - ${inv.month} (${inv.total} Rs)</div>`;
-          });
-          if (!data.unpaidInvoices?.length) uiList.innerHTML = '<div style="color:var(--muted)">All paid</div>';
-        }
-        
-        const upList = document.getElementById('unpaidPayslipsList');
-        if (upList) {
-          upList.innerHTML = '';
-          data.unpaidPayslips?.forEach(ps => {
-            upList.innerHTML += `<div style="padding:8px; border-bottom:1px solid var(--border);">${ps.teacher?.name} - ${ps.month} (${ps.totalSalary} Rs)</div>`;
-          });
-          if (!data.unpaidPayslips?.length) upList.innerHTML = '<div style="color:var(--muted)">All paid</div>';
-        }
-        
-        const ugiList = document.getElementById('ungeneratedInvoicesList');
-        if (ugiList) {
-          ugiList.innerHTML = '';
-          data.ungeneratedInvoices?.forEach(item => {
-            const dateStr = new Date(item.startingDate).toLocaleDateString();
-            ugiList.innerHTML += `<div style="padding:8px; border-bottom:1px solid var(--border); font-size:0.85rem;">
-              <strong>${item.studentName}</strong><br>
-              Class: ${item.subjectName || 'N/A'}<br>
-              Start Date: ${dateStr}<br>
-              Fee: ${item.fee || 0} Rs
-            </div>`;
-          });
-          if (!data.ungeneratedInvoices?.length) ugiList.innerHTML = '<div style="color:var(--muted)">All up to date</div>';
-        }
-        
-        const ugpList = document.getElementById('ungeneratedPayslipsList');
-        if (ugpList) {
-          ugpList.innerHTML = '';
-          data.ungeneratedPayslips?.forEach(item => {
-            const dateStr = new Date(item.startingDate).toLocaleDateString();
-            ugpList.innerHTML += `<div style="padding:8px; border-bottom:1px solid var(--border); font-size:0.85rem;">
-              <strong>${item.teacherName}</strong> (for ${item.studentName})<br>
-              Class: ${item.subjectName || 'N/A'}<br>
-              Start Date: ${dateStr}<br>
-              Fee: ${item.fee || 0} Rs
-            </div>`;
-          });
-          if (!data.ungeneratedPayslips?.length) ugpList.innerHTML = '<div style="color:var(--muted)">All up to date</div>';
-        }
-      } catch (err) {
-        console.error(err);
-      }
-    }
+    // Billing overview helpers live in /admin-billing.js.
 
     async function loadDashboardStats() {
       if(document.getElementById('subadminCount')) {
@@ -1082,23 +1031,7 @@
       });
     }
 
-    function populateInvoiceCycles() {
-      const studentId = document.getElementById('invoiceStudentSelect').value;
-      const cycleSelect = document.getElementById('invoiceCycleSelect');
-      cycleSelect.innerHTML = '<option value="">Select Cycle</option>';
-      if (!studentId) return;
-      const student = window.students.find(s => s._id === studentId);
-      if (student && student.studentDetails) {
-        const uniqueDates = [...new Set(student.studentDetails.map(d => {
-          if (!d.joiningDate) return null;
-          const dt = new Date(d.joiningDate);
-          return isNaN(dt.getTime()) ? null : dt.getDate();
-        }).filter(Boolean))];
-        uniqueDates.forEach(date => {
-          cycleSelect.innerHTML += `<option value="${date}">${date}th of the month</option>`;
-        });
-      }
-    }
+    // Invoice cycle helpers live in /admin-billing.js.
 
     function populatePayslipCycles() {
       const teacherId = document.getElementById('payslipTeacherSelect').value;
@@ -1118,29 +1051,7 @@
       }
     }
 
-    async function createStudent() {
-      const name = document.getElementById('newStudentName').value.trim();
-      const email = document.getElementById('newStudentEmail').value.trim();
-      const password = document.getElementById('newStudentPassword').value.trim();
-      if (!name || !email || !password) {
-        document.getElementById('studentCreateMsg').innerText = 'All fields are required.';
-        return;
-      }
-      const res = await fetch('/api/auth/register', {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
-        body: JSON.stringify({ name, email, password, role: 'student' })
-      });
-      const data = await res.json();
-      document.getElementById('studentCreateMsg').innerText = data.message || data.error;
-      if (res.ok) { clearAddStudent(); loadAllData(); }
-    }
-
-    function clearAddStudent() {
-      document.getElementById('newStudentName').value = '';
-      document.getElementById('newStudentEmail').value = '';
-      document.getElementById('newStudentPassword').value = '';
-      document.getElementById('studentCreateMsg').innerText = '';
-    }
+    // createStudent and clearAddStudent live in /admin-billing.js.
 
     async function createTutor() {
       const name = document.getElementById('newTutorName').value.trim();
@@ -1210,85 +1121,7 @@
       loadDashboardBillingOverview();
     }
 
-    async function createInvoice() {
-      const studentId = document.getElementById('invoiceStudentSelect').value;
-      const teacherId = null;
-      const month = document.getElementById('invoiceMonth').value.trim();
-      
-      const subjects = [];
-      for (let i = 1; i <= 4; i++) {
-        const sName = document.getElementById('invSub' + i + 'Name').value.trim();
-        const sAmt = document.getElementById('invSub' + i + 'Amt').value.trim();
-        if (sName && sAmt !== '') {
-          subjects.push({ name: sName, amount: Number(sAmt) });
-        }
-      }
-
-      const discount = document.getElementById('invoiceDiscount').value.trim();
-      const arrears = document.getElementById('invoiceArrears').value.trim();
-      const bankAccountNo = document.getElementById('invoiceBankAccount').value.trim();
-      const bankName = document.getElementById('invoiceBankName').value.trim();
-      const ibanNo = document.getElementById('invoiceIbanNo').value.trim();
-      const accountTitle = document.getElementById('invoiceAccountTitle').value.trim();
-      const classElement = document.getElementById('invoiceClass');
-      const className = classElement ? classElement.value.trim() : '';
-      const msgEl = document.getElementById('invoiceMsg');
-
-      msgEl.innerText = '';
-      if (!studentId || !month || subjects.length === 0 || !cycleDate) {
-        msgEl.innerText = 'Student, cycle, month, and at least one subject with amount are required.';
-        return;
-      }
-      
-      try {
-        let billingPeriodStart = null;
-        let billingPeriodEnd = null;
-        const now = new Date();
-        billingPeriodStart = new Date(now.getFullYear(), now.getMonth(), parseInt(cycleDate), 0, 0, 0);
-        billingPeriodEnd = new Date(now.getFullYear(), now.getMonth(), parseInt(cycleDate), 23, 59, 59);
-        
-        const payload = { studentId, teacherId, month, subjects, discount, arrears, bankAccountNo, bankName, ibanNo, accountTitle, className, billingPeriodStart, billingPeriodEnd };
-        const res = await fetch('/api/invoices/create', {
-          method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
-          body: JSON.stringify(payload)
-        });
-
-        const text = await res.text();
-        let data = {};
-        try { data = text ? JSON.parse(text) : {}; } catch (parseErr) { data.error = text; }
-        
-        if (!res.ok) {
-          msgEl.innerText = 'Invoice error: ' + (data.error || `${res.status} ${res.statusText}`);
-          return;
-        }
-
-        msgEl.innerText = data.message || 'Invoice generated successfully.';
-        clearInvoiceForm();
-        loadInvoices();
-      } catch (err) {
-        msgEl.innerText = 'Unable to send invoice request: ' + err.message;
-      }
-    }
-
-    function clearInvoiceForm() {
-      document.getElementById('invoiceStudentSelect').value = '';
-      document.getElementById('invoiceCycleSelect').value = '';
-      document.getElementById('invoiceMonth').value = '';
-      for (let i = 1; i <= 4; i++) {
-        document.getElementById('invSub' + i + 'Name').value = '';
-        document.getElementById('invSub' + i + 'Amt').value = '';
-      }
-      document.getElementById('invoiceDiscount').value = '';
-      const ia = document.getElementById('invoiceArrears');
-      if (ia) ia.value = '';
-      document.getElementById('invoiceBankAccount').value = '';
-      document.getElementById('invoiceBankName').value = '';
-      document.getElementById('invoiceIbanNo').value = '';
-      document.getElementById('invoiceAccountTitle').value = '';
-      const ce = document.getElementById('invoiceClass');
-      if (ce) ce.value = '';
-      document.getElementById('invoiceMsg').innerText = '';
-    }
+    // createInvoice and clearInvoiceForm live in /admin-billing.js.
 
     async function deleteInvoice(id) {
       if (!confirm('Delete this invoice?')) return;

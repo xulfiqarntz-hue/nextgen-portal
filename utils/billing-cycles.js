@@ -4,7 +4,7 @@ function addMonthsClamped(anchor, monthOffset) {
   return new Date(Date.UTC(targetMonth.getUTCFullYear(), targetMonth.getUTCMonth(), Math.min(anchor.getUTCDate(), lastDay)));
 }
 
-function getCompletedMonthlyCycles(startDate, now = new Date()) {
+function collectMonthlyCycles(startDate, now, isCycleDue) {
   const date = new Date(startDate);
   if (Number.isNaN(date.getTime())) return [];
 
@@ -13,10 +13,18 @@ function getCompletedMonthlyCycles(startDate, now = new Date()) {
   for (let cycleNumber = 1; ; cycleNumber += 1) {
     const cycleStart = addMonthsClamped(anchor, cycleNumber - 1);
     const cycleEnd = addMonthsClamped(anchor, cycleNumber);
-    if (cycleEnd > now) break;
+    if (!isCycleDue(cycleStart, cycleEnd, now)) break;
     cycles.push({ cycleStart, cycleEnd });
   }
   return cycles;
 }
 
-module.exports = { getCompletedMonthlyCycles };
+function getCompletedMonthlyCycles(startDate, now = new Date()) {
+  return collectMonthlyCycles(startDate, now, (_cycleStart, cycleEnd, ref) => cycleEnd <= ref);
+}
+
+function getAdvanceMonthlyCycles(startDate, now = new Date()) {
+  return collectMonthlyCycles(startDate, now, (cycleStart, _cycleEnd, ref) => cycleStart <= ref);
+}
+
+module.exports = { getCompletedMonthlyCycles, getAdvanceMonthlyCycles };

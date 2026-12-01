@@ -2,7 +2,7 @@ const express = require('express');
 const User = require('../models/User');
 const Invoice = require('../models/Invoice');
 const Payslip = require('../models/Payslip');
-const { getCompletedMonthlyCycles } = require('../utils/billing-cycles');
+const { getAdvanceMonthlyCycles } = require('../utils/billing-cycles');
 const { verifyToken, allowRoles } = require('../middleware/auth');
 
 const router = express.Router();
@@ -23,6 +23,65 @@ function invoiceIncludesSubject(invoice, subjectName) {
   return String(invoice.className || '').trim().toLowerCase() === normalizedName;
 }
 
+function toLocalUtcMidnight(dateValue, timeZone = 'Asia/Karachi') {
+  const date = new Date(dateValue);
+  if (Number.isNaN(date.getTime())) return null;
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).formatToParts(date);
+    const get = (type) => parts.find((p) => p.type === type)?.value;
+    return new Date(`${get('year')}-${get('month')}-${get('day')}T00:00:00.000Z`);
+  } catch (_err) {
+    return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  }
+}
+
+function getStudentUngeneratedInvoices(student, studentInvoices, now = new Date()) {
+  const tz = student.timezone || 'Asia/Karachi';
+  const asOf = toLocalUtcMidnight(now, tz) || now;
+  const fallbackStart = toLocalUtcMidnight(student.createdAt || now, tz) || asOf;
+  const details = (student.studentDetails && student.studentDetails.length > 0)
+    ? student.studentDetails
+    : [{ subjectName: '', joiningDate: fallbackStart, packageFee: 0 }];
+
+  const items = [];
+  for (const detail of details) {
+    const dt = detail.joiningDate ? new Date(detail.joiningDate) : fallbackStart;
+    if (isNaN(dt.getTime())) continue;
+
+    const hasSubject = Boolean(String(detail.subjectName || '').trim());
+    for (const { cycleStart, cycleEnd } of getAdvanceMonthlyCycles(dt, asOf)) {
+      const cycleStartKey = cycleStart.toISOString().slice(0, 10);
+      const cycleMonthKey = cycleStart.toISOString().slice(0, 7);
+      const invoiceExists = studentInvoices.some((invoice) => {
+        if (hasSubject && !invoiceIncludesSubject(invoice, detail.subjectName)) return false;
+        if (invoice.billingPeriodStart) {
+          const savedStart = new Date(invoice.billingPeriodStart).toISOString().slice(0, 10);
+          return savedStart === cycleStartKey;
+        }
+        return monthKey(invoice.month) === cycleMonthKey;
+      });
+
+      if (!invoiceExists) {
+        items.push({
+          studentId: student._id,
+          studentName: student.name,
+          subjectName: detail.subjectName || '',
+          startingDate: dt,
+          fee: detail.packageFee || 0,
+          cycleStart,
+          cycleEnd
+        });
+      }
+    }
+  }
+  return items;
+}
+
 router.get('/billing-overview', verifyToken, allowRoles('mainadmin', 'subadmin'), async (req, res) => {
   try {
     const unpaidInvoices = await Invoice.find({ status: 'unpaid' }).populate('student', 'name email').populate('teacher', 'name email').sort({ createdAt: -1 });
@@ -40,42 +99,10 @@ router.get('/billing-overview', verifyToken, allowRoles('mainadmin', 'subadmin')
     let ungeneratedInvoices = [];
     let ungeneratedPayslips = [];
 
-    // Check students
+    // Check students (advance billing: cycle is due as soon as it starts)
     for (const student of students) {
-      if (student.studentDetails && student.studentDetails.length > 0) {
-        for (const detail of student.studentDetails) {
-          if (!detail.joiningDate) continue;
-          const dt = new Date(detail.joiningDate);
-          if (isNaN(dt.getTime())) continue;
-          
-          const studentInvoices = invoices.filter((invoice) => invoice.student.toString() === student._id.toString());
-
-          for (const { cycleStart, cycleEnd } of getCompletedMonthlyCycles(dt, now)) {
-            const cycleStartKey = cycleStart.toISOString().slice(0, 10);
-            const cycleMonthKey = cycleEnd.toISOString().slice(0, 7);
-            const invoiceExists = studentInvoices.some((invoice) => {
-              if (!invoiceIncludesSubject(invoice, detail.subjectName)) return false;
-              if (invoice.billingPeriodStart) {
-                const savedStart = new Date(invoice.billingPeriodStart).toISOString().slice(0, 10);
-                if (savedStart === cycleStartKey) return true;
-              }
-              return monthKey(invoice.month) === cycleMonthKey;
-            });
-
-            if (!invoiceExists) {
-              ungeneratedInvoices.push({
-                studentId: student._id,
-                studentName: student.name,
-                subjectName: detail.subjectName,
-                startingDate: dt,
-                fee: detail.packageFee,
-                cycleStart,
-                cycleEnd
-              });
-            }
-          }
-        }
-      }
+      const studentInvoices = invoices.filter((invoice) => invoice.student.toString() === student._id.toString());
+      ungeneratedInvoices.push(...getStudentUngeneratedInvoices(student, studentInvoices, now));
     }
 
     // Check teachers
@@ -152,5 +179,7 @@ router.get('/billing-overview', verifyToken, allowRoles('mainadmin', 'subadmin')
     res.status(500).json({ error: err.message });
   }
 });
+
+router._helpers = { getStudentUngeneratedInvoices, toLocalUtcMidnight };
 
 module.exports = router;

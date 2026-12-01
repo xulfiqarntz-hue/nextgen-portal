@@ -453,6 +453,9 @@
             <div class="form-group"><label>Name</label><input id="newStudentName" placeholder="Full name"></div>
             <div class="form-group"><label>Email</label><input id="newStudentEmail" type="email" placeholder="student@example.com"></div>
             <div class="form-group"><label>Password</label><input id="newStudentPassword" type="password" placeholder="Password"></div>
+            <div class="form-group"><label>Subject (Optional)</label><input id="newStudentSubject" placeholder="e.g. Mathematics"></div>
+            <div class="form-group"><label>Joining Date (Cycle Start)</label><input id="newStudentJoiningDate" type="date"></div>
+            <div class="form-group"><label>Package Fee (Rs, Optional)</label><input id="newStudentFee" type="number" min="0" placeholder="0"></div>
           </div>
           <div class="inline-actions">
             <button class="button-primary" onclick="createStudent()">Create Student</button>
@@ -938,6 +941,7 @@
     </div>
   </div>
 
+  <script src="/admin-billing.js"></script>
   <script>
     const token = localStorage.getItem('token');
     const name = localStorage.getItem('name');
@@ -1144,78 +1148,7 @@
       }
     }
 
-    let invoiceCycleLoadError = null;
-
-    async function loadDashboardBillingOverview() {
-      window.ungeneratedInvoices = null;
-      invoiceCycleLoadError = null;
-      populateInvoiceCycles();
-      try {
-        const res = await fetch('/api/dashboard/billing-overview', { headers: { 'Authorization': 'Bearer ' + token } });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Unable to load billing cycles.');
-        window.ungeneratedInvoices = data.ungeneratedInvoices || [];
-        
-        const uiList = document.getElementById('unpaidInvoicesList');
-        if (uiList) {
-          uiList.innerHTML = '';
-          data.unpaidInvoices?.forEach(inv => {
-            uiList.innerHTML += `<div style="padding:8px; border-bottom:1px solid var(--border);">${inv.student?.name} - ${inv.month} (${inv.total} Rs)</div>`;
-          });
-          if (!data.unpaidInvoices?.length) uiList.innerHTML = '<div style="color:var(--muted)">All paid</div>';
-        }
-        
-        const upList = document.getElementById('unpaidPayslipsList');
-        if (upList) {
-          upList.innerHTML = '';
-          data.unpaidPayslips?.forEach(ps => {
-            upList.innerHTML += `<div style="padding:8px; border-bottom:1px solid var(--border);">${ps.teacher?.name} - ${ps.month} (${ps.totalSalary} Rs)</div>`;
-          });
-          if (!data.unpaidPayslips?.length) upList.innerHTML = '<div style="color:var(--muted)">All paid</div>';
-        }
-        
-        const ugiList = document.getElementById('ungeneratedInvoicesList');
-        if (ugiList) {
-          ugiList.innerHTML = '';
-          data.ungeneratedInvoices?.forEach(item => {
-            const dateStr = new Date(item.startingDate).toLocaleDateString();
-            const cycleStr = `${new Date(item.cycleStart).toLocaleDateString()} - ${new Date(item.cycleEnd).toLocaleDateString()}`;
-            ugiList.innerHTML += `<div style="padding:8px; border-bottom:1px solid var(--border); font-size:0.85rem;">
-              <strong>${item.studentName}</strong><br>
-              Class: ${item.subjectName || 'N/A'}<br>
-              Enrollment: ${dateStr}<br>
-              Completed Cycle: ${cycleStr}<br>
-              Fee: ${item.fee || 0} Rs
-            </div>`;
-          });
-          if (!data.ungeneratedInvoices?.length) ugiList.innerHTML = '<div style="color:var(--muted)">All up to date</div>';
-        }
-        
-        const ugpList = document.getElementById('ungeneratedPayslipsList');
-        if (ugpList) {
-          ugpList.innerHTML = '';
-          data.ungeneratedPayslips?.forEach(item => {
-            const dateStr = new Date(item.startingDate).toLocaleDateString();
-            ugpList.innerHTML += `<div style="padding:8px; border-bottom:1px solid var(--border); font-size:0.85rem;">
-              <strong>${item.teacherName}</strong> (for ${item.studentName})<br>
-              Class: ${item.subjectName || 'N/A'}<br>
-              Start Date: ${dateStr}<br>
-              Fee: ${item.fee || 0} Rs
-            </div>`;
-          });
-          if (!data.ungeneratedPayslips?.length) ugpList.innerHTML = '<div style="color:var(--muted)">All up to date</div>';
-        }
-
-        populateInvoiceCycles();
-      } catch (err) {
-        invoiceCycleLoadError = err.message || 'Unable to load billing cycles.';
-        window.ungeneratedInvoices = [];
-        const list = document.getElementById('ungeneratedInvoicesList');
-        if (list) list.textContent = invoiceCycleLoadError;
-        populateInvoiceCycles();
-        console.error(err);
-      }
-    }
+    // Billing overview and advance invoice cycle helpers live in /admin-billing.js.
 
     async function loadDashboardStats() {
       if(document.getElementById('subadminCount')) {
@@ -1503,72 +1436,7 @@
       });
     }
 
-    function populateInvoiceCycles() {
-      const studentId = document.getElementById('invoiceStudentSelect').value;
-      const cycleSelect = document.getElementById('invoiceCycleSelect');
-      cycleSelect.innerHTML = '<option value="">Select Cycle</option>';
-      if (!studentId) return;
-
-      const addUnavailableOption = message => {
-        cycleSelect.innerHTML = '';
-        const option = document.createElement('option');
-        option.value = '';
-        option.textContent = message;
-        option.disabled = true;
-        option.selected = true;
-        cycleSelect.appendChild(option);
-      };
-
-      if (invoiceCycleLoadError) {
-        addUnavailableOption('Billing cycles failed to load');
-        return;
-      }
-      if (!Array.isArray(window.ungeneratedInvoices)) {
-        addUnavailableOption('Loading billing cycles...');
-        return;
-      }
-
-      const student = (window.students || []).find(item => item._id === studentId);
-      const studentDetails = (student?.studentDetails || []).filter(detail => detail.joiningDate);
-      if (!studentDetails.length) {
-        addUnavailableOption('Add a joining date in Student Details');
-        populateInvoiceSubjects();
-        return;
-      }
-
-      const cycles = (window.ungeneratedInvoices || []).filter(item => String(item.studentId) === studentId);
-      if (!cycles.length) {
-        addUnavailableOption('No completed invoice cycles are due');
-        populateInvoiceSubjects();
-        return;
-      }
-      const groupedCycles = new Map();
-      cycles.forEach(item => {
-        const cycleStart = new Date(item.cycleStart).toISOString().slice(0, 10);
-        if (!groupedCycles.has(cycleStart)) groupedCycles.set(cycleStart, { cycleEnd: item.cycleEnd, subjects: [] });
-        groupedCycles.get(cycleStart).subjects.push(item.subjectName);
-      });
-      groupedCycles.forEach((cycle, cycleStart) => {
-        const option = document.createElement('option');
-        option.value = cycleStart;
-        option.textContent = `${new Date(`${cycleStart}T00:00:00Z`).toLocaleDateString()} - ${new Date(cycle.cycleEnd).toLocaleDateString()} (${[...new Set(cycle.subjects)].join(', ')})`;
-        cycleSelect.appendChild(option);
-      });
-      populateInvoiceSubjects();
-    }
-
-    function populateInvoiceSubjects() {
-      const studentId = document.getElementById('invoiceStudentSelect').value;
-      const cycleStart = document.getElementById('invoiceCycleSelect').value;
-      const cycleItems = (window.ungeneratedInvoices || []).filter(item =>
-        String(item.studentId) === studentId && new Date(item.cycleStart).toISOString().slice(0, 10) === cycleStart
-      );
-      for (let index = 1; index <= 4; index++) {
-        const item = cycleItems[index - 1];
-        document.getElementById('invSub' + index + 'Name').value = item ? item.subjectName || '' : '';
-        document.getElementById('invSub' + index + 'Amt').value = item ? item.fee ?? '' : '';
-      }
-    }
+    // Invoice cycle/subject helpers live in /admin-billing.js.
 
     function populatePayslipCycles() {
       const teacherId = document.getElementById('payslipTeacherSelect').value;
@@ -1649,29 +1517,7 @@
       document.getElementById('subjectList').innerHTML = subjects.map(name => `<li>${name}</li>`).join('');
     }
 
-    async function createStudent() {
-      const name = document.getElementById('newStudentName').value.trim();
-      const email = document.getElementById('newStudentEmail').value.trim();
-      const password = document.getElementById('newStudentPassword').value.trim();
-      if (!name || !email || !password) {
-        document.getElementById('studentCreateMsg').innerText = 'All fields are required.';
-        return;
-      }
-      const res = await fetch('/api/auth/register', {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
-        body: JSON.stringify({ name, email, password, role: 'student' })
-      });
-      const data = await res.json();
-      document.getElementById('studentCreateMsg').innerText = data.message || data.error;
-      if (res.ok) { clearAddStudent(); loadAllData(); }
-    }
-
-    function clearAddStudent() {
-      document.getElementById('newStudentName').value = '';
-      document.getElementById('newStudentEmail').value = '';
-      document.getElementById('newStudentPassword').value = '';
-      document.getElementById('studentCreateMsg').innerText = '';
-    }
+    // createStudent and clearAddStudent live in /admin-billing.js.
 
     async function createTutor() {
       const name = document.getElementById('newTutorName').value.trim();
@@ -1714,102 +1560,7 @@
       if (res.ok) { clearAddSubadmin(); loadAllData(); }
     }
 
-    async function createInvoice() {
-      
-      const studentId = document.getElementById('invoiceStudentSelect').value;
-      const cycleStart = document.getElementById('invoiceCycleSelect').value;
-      const teacherId = null;
-      const month = document.getElementById('invoiceMonth').value.trim();
-      
-      const subjects = [];
-      for (let i = 1; i <= 4; i++) {
-        const sName = document.getElementById('invSub' + i + 'Name').value.trim();
-        const sAmt = document.getElementById('invSub' + i + 'Amt').value.trim();
-        if (sName && sAmt !== '') {
-          subjects.push({ name: sName, amount: Number(sAmt) });
-        }
-      }
-
-      const discount = document.getElementById('invoiceDiscount').value.trim();
-      const arrears = document.getElementById('invoiceArrears').value.trim();
-      const bankAccountNo = document.getElementById('invoiceBankAccount').value.trim();
-      const bankName = document.getElementById('invoiceBankName').value.trim();
-      const ibanNo = document.getElementById('invoiceIbanNo').value.trim();
-      const accountTitle = document.getElementById('invoiceAccountTitle').value.trim();
-      const classElement = document.getElementById('invoiceClass');
-      const className = classElement ? classElement.value.trim() : '';
-      const msgEl = document.getElementById('invoiceMsg');
-
-      msgEl.innerText = '';
-      if (!studentId || !month || subjects.length === 0 || !cycleStart) {
-        msgEl.innerText = 'Student, cycle, month, and at least one subject with amount are required.';
-        return;
-      }
-      
-      try {
-        const selectedCycle = (window.ungeneratedInvoices || []).find(item =>
-          String(item.studentId) === studentId && new Date(item.cycleStart).toISOString().slice(0, 10) === cycleStart
-        );
-        if (!selectedCycle) {
-          msgEl.innerText = 'This billing cycle is no longer outstanding. Refresh the dashboard and try again.';
-          return;
-        }
-        const billingPeriodStart = new Date(`${cycleStart}T00:00:00.000Z`);
-        const billingPeriodEnd = new Date(selectedCycle.cycleEnd);
-        
-        const payload = { studentId, teacherId, month, subjects, discount, arrears, bankAccountNo, bankName, ibanNo, accountTitle, className, billingPeriodStart, billingPeriodEnd };
-        console.log('Invoice payload:', payload);
-        const res = await fetch('/api/invoices/create', {
-          method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
-          body: JSON.stringify(payload)
-        });
-
-        const text = await res.text();
-        let data = {};
-        try {
-          data = text ? JSON.parse(text) : {};
-        } catch (parseErr) {
-          data.error = text;
-        }
-        
-        console.log('Response from server:', data);
-        if (data.invoice) {
-          console.log('Saved invoice className:', data.invoice.className);
-        }
-
-        if (!res.ok) {
-          const errorText = data.error || `${res.status} ${res.statusText}`;
-          msgEl.innerText = 'Invoice error: ' + errorText;
-          return;
-        }
-
-        msgEl.innerText = data.message || 'Invoice generated successfully.';
-        clearInvoiceForm();
-        await Promise.all([loadInvoices(), loadDashboardBillingOverview()]);
-      } catch (err) {
-        msgEl.innerText = 'Unable to send invoice request: ' + err.message;
-      }
-    }
-
-    function clearInvoiceForm() {
-      document.getElementById('invoiceStudentSelect').value = '';
-      document.getElementById('invoiceCycleSelect').value = '';
-      document.getElementById('invoiceMonth').value = '';
-      for (let i = 1; i <= 4; i++) {
-        document.getElementById('invSub' + i + 'Name').value = '';
-        document.getElementById('invSub' + i + 'Amt').value = '';
-      }
-      document.getElementById('invoiceDiscount').value = '';
-      const ia = document.getElementById('invoiceArrears');
-      if (ia) ia.value = '';
-      document.getElementById('invoiceBankAccount').value = '';
-      document.getElementById('invoiceBankName').value = '';
-      document.getElementById('invoiceIbanNo').value = '';
-      document.getElementById('invoiceAccountTitle').value = '';
-      const ce = document.getElementById('invoiceClass');
-      if (ce) ce.value = '';
-      document.getElementById('invoiceMsg').innerText = '';
-    }
+    // createInvoice and clearInvoiceForm live in /admin-billing.js.
 
     function downloadInvoice(id) {
       // open printable invoice view

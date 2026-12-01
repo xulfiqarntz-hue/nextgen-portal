@@ -79,7 +79,7 @@ router.get('/admins', verifyToken, allowRoles('student', 'teacher'), async (req,
 
 router.get('/all-users', verifyToken, allowRoles('mainadmin', 'subadmin'), async (req, res) => {
   try {
-    const students = await User.find({ role: 'student' }, 'name email assignedTeachers studentDetails timezone');
+    const students = await User.find({ role: 'student' }, 'name email assignedTeachers studentDetails timezone createdAt');
     const teachers = await User.find({ role: 'teacher' }, 'name email assignedStudents teacherDetails timezone');
     let subadmins = [];
     if (req.user.role === 'mainadmin') {
