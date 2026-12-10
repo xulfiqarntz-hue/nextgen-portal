@@ -1305,12 +1305,13 @@
           const dateVal = row.querySelector('.detail-date').value;
           const packageFee = row.querySelector('.detail-package').value;
           
-          let obj = { subjectName, packageFee: Number(packageFee) };
+          let obj = { subjectName, packageFee: packageFee !== '' ? Number(packageFee) : 0 };
           if (currentUserRoleForEdit === 'student') {
-            obj.joiningDate = dateVal;
+            if (dateVal) obj.joiningDate = dateVal;
           } else {
-            obj.startDate = dateVal;
-            obj.studentId = row.querySelector('.detail-student').value;
+            if (dateVal) obj.startDate = dateVal;
+            const studentIdVal = row.querySelector('.detail-student').value;
+            if (studentIdVal) obj.studentId = studentIdVal;
           }
           details.push(obj);
         }
@@ -1389,8 +1390,9 @@
         let detailsHtml = '';
         if (t.teacherDetails && t.teacherDetails.length > 0) {
           detailsHtml = t.teacherDetails.map(d => {
-            const studentName = window.students.find(s => s._id === d.studentId)?.name || 'Unknown Student';
-            return `<div style="font-size:0.8rem; margin-bottom:4px;"><b>${d.subjectName}</b> with ${studentName} (Start: ${d.startDate ? new Date(d.startDate).toLocaleDateString() : 'N/A'}, Fee: ${d.packageFee} Rs)</div>`;
+            const studentName = d.studentId ? (window.students.find(s => s._id === d.studentId)?.name || 'Unknown Student') : '';
+            const studentText = studentName ? ` with ${studentName}` : '';
+            return `<div style="font-size:0.8rem; margin-bottom:4px;"><b>${d.subjectName}</b>${studentText} (Start: ${d.startDate ? new Date(d.startDate).toLocaleDateString() : 'N/A'}, Fee: ${d.packageFee} Rs)</div>`;
           }).join('');
         } else {
           detailsHtml = '<span style="color:var(--muted); font-size:0.8rem;">No details</span>';
