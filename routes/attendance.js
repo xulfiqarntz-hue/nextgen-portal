@@ -201,6 +201,52 @@ router.get(
   }
 );
 
+function computeTeacherAttendanceSummary({ logs, classes, teacherId, studentId, minDate, maxDate }) {
+  const teacherClasses = (classes || []).filter((c) => {
+    if (idString(c.teacher) !== idString(teacherId)) return false;
+    if (studentId && Array.isArray(c.students) && !c.students.some((id) => idString(id) === idString(studentId))) {
+      return false;
+    }
+    return true;
+  });
+
+  let scheduledTotal = 0;
+  if (minDate && maxDate && teacherClasses.length > 0) {
+    const dayCounts = {};
+    teacherClasses.forEach((c) => {
+      (c.days || []).forEach((day) => {
+        dayCounts[day] = (dayCounts[day] || 0) + 1;
+      });
+    });
+
+    let current = new Date(`${minDate}T00:00:00Z`);
+    const end = new Date(`${maxDate}T00:00:00Z`);
+    while (current <= end) {
+      const dayName = DAY_NAMES[current.getUTCDay()];
+      if (dayCounts[dayName]) {
+        scheduledTotal += dayCounts[dayName];
+      }
+      current.setUTCDate(current.getUTCDate() + 1);
+    }
+  }
+
+  const present = logs.filter((l) => l.status === 'present').length;
+  const late = logs.filter((l) => l.status === 'late').length;
+  const total = Math.max(scheduledTotal, logs.length);
+  const absent = Math.max(0, total - present - late);
+  const pct = (n) => (total > 0 ? Math.round((n / total) * 100) : 0);
+
+  return {
+    total,
+    present,
+    absent,
+    late,
+    presentPct: pct(present),
+    absentPct: pct(absent),
+    latePct: pct(late)
+  };
+}
+
 /* ─────────────────────────────────────────────────────────────────────────
    GET /api/attendance/admin-logs
    Admin / Sub-admin views all attendance records with filters
@@ -251,68 +297,16 @@ router.get(
 
         if (minDate && maxDate) {
           const timetable = await Timetable.findOne().lean();
-          if (timetable && timetable.data && Array.isArray(timetable.data.classes)) {
-            // Get all classes for this teacher (optionally filtered by student)
-            const teacherClasses = timetable.data.classes.filter(c => {
-              if (c.teacher !== teacherId) return false;
-              if (studentId && c.students && !c.students.includes(studentId)) return false;
-              return true;
+          const classes = Array.isArray(timetable?.data?.classes) ? timetable.data.classes : [];
+          if (classes.length > 0 || logs.length > 0) {
+            teacherSummary = computeTeacherAttendanceSummary({
+              logs,
+              classes,
+              teacherId,
+              studentId,
+              minDate,
+              maxDate
             });
-            
-            let total = 0;
-            let present = 0;
-            let absent = 0;
-
-            const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-            let current = new Date(minDate + 'T00:00:00Z');
-            const end = new Date(maxDate + 'T00:00:00Z');
-
-            // Pre-fetch all attendance records by this teacher in this range to optimize lookup
-            const teacherLogs = await Attendance.find({ 
-              teacher: teacherId, 
-              date: { $gte: minDate, $lte: maxDate } 
-            }).select('date student').lean();
-            
-            // Map: date -> Set of student IDs marked on that date
-            const markedMap = {};
-            teacherLogs.forEach(l => {
-              if (!markedMap[l.date]) markedMap[l.date] = new Set();
-              markedMap[l.date].add(l.student.toString());
-            });
-
-            while (current <= end) {
-              const dayName = dayNames[current.getUTCDay()];
-              const dateStr = current.toISOString().slice(0, 10);
-              
-              // Find all classes scheduled for this day of the week
-              const classesToday = teacherClasses.filter(c => c.days && c.days.includes(dayName));
-              
-              classesToday.forEach(cls => {
-                total++;
-                // Check if teacher marked any of the students in this class on this date
-                const markedStudents = markedMap[dateStr];
-                let classMarked = false;
-                if (markedStudents && cls.students) {
-                  classMarked = cls.students.some(sId => markedStudents.has(sId));
-                }
-                
-                if (classMarked) present++;
-                else absent++;
-              });
-              
-              current.setUTCDate(current.getUTCDate() + 1);
-            }
-
-            const pct = (n) => (total > 0 ? Math.round((n / total) * 100) : 0);
-            teacherSummary = {
-              total,
-              present,
-              absent,
-              late: 0,
-              presentPct: pct(present),
-              absentPct: pct(absent),
-              latePct: 0
-            };
           }
         }
       }
@@ -647,5 +641,7 @@ router.get(
     }
   }
 );
+
+router._helpers = { computeTeacherAttendanceSummary };
 
 module.exports = router;
