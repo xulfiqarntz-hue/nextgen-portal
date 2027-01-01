@@ -40,8 +40,25 @@ function saveGridFile(fileName, buffer) {
   });
 }
 
+const CHAT_RETENTION_MONTHS = 2;
+
+function getChatRetentionCutoff(now = new Date()) {
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - CHAT_RETENTION_MONTHS, 1));
+  const lastDayOfTargetMonth = new Date(Date.UTC(monthStart.getUTCFullYear(), monthStart.getUTCMonth() + 1, 0)).getUTCDate();
+  const clampedDay = Math.min(now.getUTCDate(), lastDayOfTargetMonth);
+  return new Date(Date.UTC(
+    monthStart.getUTCFullYear(),
+    monthStart.getUTCMonth(),
+    clampedDay,
+    now.getUTCHours(),
+    now.getUTCMinutes(),
+    now.getUTCSeconds(),
+    now.getUTCMilliseconds()
+  ));
+}
+
 async function removeExpiredMessages() {
-  const cutoff = new Date(Date.now() - 15 * 24 * 60 * 60 * 1000);
+  const cutoff = getChatRetentionCutoff();
   const expired = await Message.find({ createdAt: { $lt: cutoff }, fileUrl: { $regex: '^/api/chat/file/' } }).select('fileUrl');
   const bucket = getFileBucket();
   if (bucket) {
@@ -184,5 +201,7 @@ router.get('/view/:studentId/:teacherId', verifyToken, allowRoles('mainadmin', '
     res.status(500).json({ error: err.message });
   }
 });
+
+router._helpers = { getChatRetentionCutoff, removeExpiredMessages };
 
 module.exports = router;
