@@ -32,7 +32,12 @@ const userSchema = new mongoose.Schema({
     packageFee: { type: Number }
   }],
   profilePicture: { type: String, default: '' },
-  timezone: { type: String, default: 'Asia/Karachi' }
+  timezone: { type: String, default: 'Asia/Karachi' },
+  enrollmentStatus: {
+    type: String,
+    enum: ['active', 'stopped', 'left'],
+    default: 'active'
+  }
 }, { timestamps: true });
 
 module.exports = mongoose.model('User', userSchema);

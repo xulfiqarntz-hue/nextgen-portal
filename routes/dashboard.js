@@ -41,6 +41,9 @@ function toLocalUtcMidnight(dateValue, timeZone = 'Asia/Karachi') {
 }
 
 function getStudentUngeneratedInvoices(student, studentInvoices, now = new Date()) {
+  if (student.enrollmentStatus === 'stopped' || student.enrollmentStatus === 'left') {
+    return [];
+  }
   const tz = student.timezone || 'Asia/Karachi';
   const asOf = toLocalUtcMidnight(now, tz) || now;
   const fallbackStart = toLocalUtcMidnight(student.createdAt || now, tz) || asOf;

@@ -415,7 +415,7 @@
         <header><h3>Students</h3></header>
         <div class="card">
           <table class="table">
-            <thead><tr><th>Name</th><th>Email</th><th>Details</th><th>Action</th></tr></thead>
+            <thead><tr><th>Name</th><th>Email</th><th>Details</th><th>Status</th><th>Action</th></tr></thead>
             <tbody id="studentTableBody"></tbody>
           </table>
         </div>
@@ -717,6 +717,14 @@
           <label style="display:block; margin-bottom:5px; color:var(--text);">New Password (leave blank to keep current)</label>
           <input type="password" id="editUserPassword" style="width:100%; padding:10px; border-radius:8px; border:1px solid var(--input-border); background:var(--input-bg); color:var(--input-color);">
         </div>
+        <div class="form-group" id="editUserEnrollmentStatusGroup" style="margin-bottom: 15px; display:none;">
+          <label style="display:block; margin-bottom:5px; color:var(--text);">Student Class Status</label>
+          <select id="editUserEnrollmentStatus" style="width:100%; padding:10px; border-radius:8px; border:1px solid var(--input-border); background:var(--input-bg); color:var(--input-color);">
+            <option value="active">Active (Taking Classes)</option>
+            <option value="stopped">Stopped Taking Classes (No Invoice Notifications)</option>
+            <option value="left">Left (No Invoice Notifications)</option>
+          </select>
+        </div>
         
         <!-- Details Editor (Student/Teacher Specific) -->
         <div id="editUserDetailsSection" style="margin-bottom: 15px; display:none; background:rgba(0,0,0,0.2); padding:10px; border-radius:8px;">
@@ -866,10 +874,19 @@
         let userArr = role === 'student' ? window.students : window.tutors;
         let user = userArr.find(u => u._id === id);
         let details = role === 'student' ? (user.studentDetails || []) : (user.teacherDetails || []);
+        const statusGroup = document.getElementById('editUserEnrollmentStatusGroup');
+        if (statusGroup) {
+          statusGroup.style.display = role === 'student' ? 'block' : 'none';
+          if (role === 'student') {
+            document.getElementById('editUserEnrollmentStatus').value = user.enrollmentStatus || 'active';
+          }
+        }
         
         details.forEach(d => addDetailRow(d));
       } else {
         detailsSection.style.display = 'none';
+        const statusGroup = document.getElementById('editUserEnrollmentStatusGroup');
+        if (statusGroup) statusGroup.style.display = 'none';
       }
       
       document.getElementById('editUserModal').classList.add('active');
@@ -939,8 +956,13 @@
           }
           details.push(obj);
         }
-        if (currentUserRoleForEdit === 'student') body.studentDetails = details;
-        else body.teacherDetails = details;
+        if (currentUserRoleForEdit === 'student') {
+          body.studentDetails = details;
+          const statusEl = document.getElementById('editUserEnrollmentStatus');
+          if (statusEl) body.enrollmentStatus = statusEl.value;
+        } else {
+          body.teacherDetails = details;
+        }
       }
 
       try {
@@ -983,6 +1005,7 @@
           <td>${s.name}</td>
           <td>${s.email}</td>
           <td>${detailsHtml}</td>
+          <td>${typeof renderStudentStatusSelect === 'function' ? renderStudentStatusSelect(s) : (s.enrollmentStatus || 'active')}</td>
           <td>${canDelete ? `
             <button class="button-primary" style="padding:8px 12px; font-size:0.8rem; margin-right:8px; background:var(--accent-strong);" onclick="openEditModal('${s._id}', '${s.name.replace(/'/g, "\\'")}', '${s.email}', 'student')">Edit</button>
             <button class="button-secondary" style="padding:8px 12px; font-size:0.8rem;" onclick="deleteUser('${s._id}', '${s.name.replace(/'/g, "\\'")}')">Delete</button>

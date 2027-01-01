@@ -59,3 +59,32 @@ test('sanitizeStudentDetails omits empty joiningDate and normalizes packageFee',
   assert.equal(sanitized[0].packageFee, 5000);
   assert.equal('joiningDate' in sanitized[0], false);
 });
+
+test('User model defaults enrollmentStatus to active and accepts stopped or left', () => {
+  const activeStudent = new User({
+    name: 'Active Student',
+    email: 'active@example.com',
+    password: 'secret',
+    role: 'student'
+  });
+  assert.equal(activeStudent.enrollmentStatus, 'active');
+  assert.equal(activeStudent.validateSync(), undefined);
+
+  const stoppedStudent = new User({
+    name: 'Stopped Student',
+    email: 'stopped@example.com',
+    password: 'secret',
+    role: 'student',
+    enrollmentStatus: 'stopped'
+  });
+  assert.equal(stoppedStudent.validateSync(), undefined);
+
+  const leftStudent = new User({
+    name: 'Left Student',
+    email: 'left@example.com',
+    password: 'secret',
+    role: 'student',
+    enrollmentStatus: 'left'
+  });
+  assert.equal(leftStudent.validateSync(), undefined);
+});

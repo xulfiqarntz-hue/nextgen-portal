@@ -556,7 +556,53 @@
     window.populateInvoiceCycles();
   };
 
+  window.renderStudentStatusSelect = function renderStudentStatusSelect(student) {
+    const status = student.enrollmentStatus || 'active';
+    const colors = {
+      active: 'background:rgba(16,185,129,0.14); color:#059669; border-color:rgba(16,185,129,0.4);',
+      stopped: 'background:rgba(245,158,11,0.16); color:#d97706; border-color:rgba(245,158,11,0.45);',
+      left: 'background:rgba(239,68,68,0.15); color:#dc2626; border-color:rgba(239,68,68,0.4);'
+    };
+    const style = `padding:6px 8px; border-radius:8px; font-size:0.8rem; font-weight:600; border:1px solid; ${colors[status] || colors.active}`;
+    return `<select class="student-enrollment-select" data-student-id="${escapeHtml(student._id)}" style="${style}">
+      <option value="active"${status === 'active' ? ' selected' : ''}>Active (Taking Classes)</option>
+      <option value="stopped"${status === 'stopped' ? ' selected' : ''}>Stopped Taking Classes</option>
+      <option value="left"${status === 'left' ? ' selected' : ''}>Left</option>
+    </select>`;
+  };
+
+  window.updateStudentEnrollmentStatus = async function updateStudentEnrollmentStatus(studentId, enrollmentStatus) {
+    try {
+      const res = await fetch('/api/auth/edit/' + encodeURIComponent(studentId), {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + token
+        },
+        body: JSON.stringify({ enrollmentStatus })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Unable to update student status.');
+      const student = (window.students || []).find(function (s) { return s._id === studentId; });
+      if (student) student.enrollmentStatus = enrollmentStatus;
+      if (typeof renderStudentTable === 'function') renderStudentTable();
+      await window.loadDashboardBillingOverview();
+    } catch (err) {
+      alert(err.message || 'Unable to update student status.');
+      if (typeof renderStudentTable === 'function') renderStudentTable();
+    }
+  };
+
   document.addEventListener('DOMContentLoaded', function () {
+    const studentTableBody = document.getElementById('studentTableBody');
+    if (studentTableBody && !studentTableBody.dataset.boundStatusChange) {
+      studentTableBody.dataset.boundStatusChange = 'true';
+      studentTableBody.addEventListener('change', function (event) {
+        const select = event.target.closest('select.student-enrollment-select');
+        if (!select) return;
+        window.updateStudentEnrollmentStatus(select.dataset.studentId, select.value);
+      });
+    }
     const joinInput = document.getElementById('newStudentJoiningDate');
     if (joinInput && !joinInput.value) {
       joinInput.value = getLocalTodayIso();

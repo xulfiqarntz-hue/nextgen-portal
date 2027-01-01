@@ -149,7 +149,7 @@ router.put('/profile', verifyToken, async (req, res) => {
 // Admin/Subadmin edit user
 router.put('/edit/:id', verifyToken, allowRoles('mainadmin', 'subadmin'), async (req, res) => {
   try {
-    const { name, email, password, studentDetails, teacherDetails, timezone } = req.body;
+    const { name, email, password, studentDetails, teacherDetails, timezone, enrollmentStatus } = req.body;
     const user = await User.findById(req.params.id);
     if (!user) return res.status(404).json({ error: 'User not found' });
 
@@ -173,6 +173,12 @@ router.put('/edit/:id', verifyToken, allowRoles('mainadmin', 'subadmin'), async 
     if (studentDetails !== undefined) user.studentDetails = sanitizeStudentDetails(studentDetails);
     if (teacherDetails !== undefined) user.teacherDetails = sanitizeTeacherDetails(teacherDetails);
     if (timezone !== undefined) user.timezone = timezone;
+    if (enrollmentStatus !== undefined) {
+      if (!['active', 'stopped', 'left'].includes(enrollmentStatus)) {
+        return res.status(400).json({ error: 'Invalid enrollment status.' });
+      }
+      user.enrollmentStatus = enrollmentStatus;
+    }
 
     await user.save();
     res.json({ message: 'User updated successfully' });

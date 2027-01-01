@@ -186,3 +186,21 @@ test('dismissed payslip cycle notification is excluded from ungeneratedPayslips'
   const afterDismiss = getTeacherUngeneratedPayslips(teacher, [], studentMap, now);
   assert.equal(afterDismiss.length, 0);
 });
+
+test('students marked stopped or left do not generate ungenerated invoice notifications', () => {
+  const baseStudent = {
+    _id: 'stu7',
+    name: 'Stopped Student',
+    timezone: 'Asia/Karachi',
+    studentDetails: [{
+      subjectName: 'Mathematics',
+      joiningDate: new Date('2026-12-01T00:00:00.000Z'),
+      packageFee: 5000
+    }]
+  };
+  const now = new Date('2027-01-01T10:00:00.000Z');
+
+  assert.equal(getStudentUngeneratedInvoices({ ...baseStudent, enrollmentStatus: 'active' }, [], now).length, 2);
+  assert.equal(getStudentUngeneratedInvoices({ ...baseStudent, enrollmentStatus: 'stopped' }, [], now).length, 0);
+  assert.equal(getStudentUngeneratedInvoices({ ...baseStudent, enrollmentStatus: 'left' }, [], now).length, 0);
+});
